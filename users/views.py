@@ -9,7 +9,8 @@ from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Prefetch
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetConfirmView
-from django.views.generic import TemplateView, UpdateView
+from django.views.generic import TemplateView, UpdateView, ListView
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.urls import reverse_lazy
 from django.contrib.auth import get_user_model
 
@@ -44,7 +45,7 @@ class EditProfileView(UpdateView):
         return redirect('profile')
 """
 
-class EditProfileView(UpdateView):
+class EditProfileView(LoginRequiredMixin, UpdateView):
     model = User
     form_class = EditProfileForm
     template_name = 'accounts/update_profile.html'
@@ -155,6 +156,33 @@ def admin_dashboard(request):
             user.group_name = 'No Group Assigned'        
     return render(request, 'admin/dashboard.html', {'users': users})
 
+# class based view for admin dashboard
+
+class AdminDashboardView(UserPassesTestMixin, ListView):
+    model = User
+    template_name = "admin/dashboard.html"
+    context_object_name = "users"
+
+    def test_func(self):
+        return is_admin(self.request.user)
+
+    def get_queryset(self):
+        users = User.objects.prefetch_related(
+            Prefetch(
+                'groups',
+                queryset=Group.objects.all(),
+                to_attr='all_groups'
+            )
+        )
+
+        for user in users:
+            if user.all_groups:
+                user.group_name = user.all_groups[0].name
+            else:
+                user.group_name = 'No Group Assigned'
+
+        return users
+
 @user_passes_test(is_admin, login_url='no_permissions')
 def assign_role(request, user_id):
     user = User.objects.get(id=user_id)
@@ -188,7 +216,7 @@ def group_list(request):
     return render(request, 'admin/group_list.html', {'groups': groups})
 
 
-class ProfileView(TemplateView):
+class ProfileView(LoginRequiredMixin, TemplateView):
     template_name = 'accounts/profile.html'
 
     def get_context_data(self, **kwargs):

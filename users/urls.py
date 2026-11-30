@@ -1,5 +1,5 @@
 from django.urls import path
-from users.views import admin_dashboard, group_list, sign_up, sign_in, sign_out, assign_role, create_group, CustomLoginView, ProfileView, ChangePassword, CustomPasswordResetView, CustomPasswordResetConfirmView, EditProfileView
+from users.views import admin_dashboard, group_list, sign_up, sign_in, sign_out, assign_role, create_group, CustomLoginView, ProfileView, ChangePassword, CustomPasswordResetView, CustomPasswordResetConfirmView, EditProfileView, AdminDashboardView
 from users.views import activate_user
 from django.contrib.auth.views import LogoutView, PasswordChangeView, PasswordChangeDoneView
 
@@ -12,7 +12,8 @@ urlpatterns = [
     # path('sign_out/', sign_out, name='logout'),
     path('sign_out/', LogoutView.as_view(), name='logout'),
     path('activate/<int:user_id>/<str:token>/', activate_user, name='activate'),
-    path('admin/dashboard/', admin_dashboard, name='admin-dashboard'),
+    # path('admin/dashboard/', admin_dashboard, name='admin-dashboard'),
+    path('admin/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
     path('admin/<int:user_id>/assign_role/', assign_role, name='assign-role'),
     path('admin/create_group/', create_group, name='create-group'),
     path('admin/group_list/', group_list, name='group_list'),

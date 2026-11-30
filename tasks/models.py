@@ -2,11 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
 
-
-
 # Create your models here.
-
-
 
 class Task(models.Model):
     STATUS_CHOICES = [
@@ -43,7 +39,7 @@ class TaskDetails(models.Model):
         (MEDIUM, 'Medium'),
         (LOW, 'Low')
     )
-    task = models.OneToOneField(Task, on_delete=models.DO_NOTHING, related_name = 'details')  #one to one relationship with Task model
+    task = models.OneToOneField(Task, on_delete=models.CASCADE, related_name = 'details')  #one to one relationship with Task model
     asset = models.ImageField(upload_to='tasks_asset', blank=True, null=True,
                               default="tasks_asset/default.jpg")
     priority = models.CharField(max_length=1, choices=PRIORITY_OPTIONS, default=LOW)

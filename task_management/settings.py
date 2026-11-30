@@ -94,13 +94,6 @@ DATABASES = {
         'PORT': config('DATABASE_PORT', cast=int, default=5432)
     }
 }
-# DATABASES = {
-#     'default': dj_database_url.config(
-#         # Replace this value with your local database's connection string.
-#         default='postgresql://task_manager_db_wvgf_user:oGJOhIM4wiSjpp3SCXmm9ohKy7SI3KA9@dpg-d9g9r47lk1mc739pk8p0-a.ohio-postgres.render.com/task_manager_db_wvgf',
-#         conn_max_age=600
-#     )
-# }
 
 
 # Password validation

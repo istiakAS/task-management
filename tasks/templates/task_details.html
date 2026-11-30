@@ -33,7 +33,7 @@
               class="px-4 py-2 border rounded-md"
             >
             {% for value, label in status_choices %}
-              <option value="{{ value }}">{{ label }}</option>
+              <option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
               
             </select>
@@ -53,18 +53,24 @@
           <div class="bg-white p-6 rounded-lg shadow-sm">
             <!-- Status Tags -->
             <div class="flex gap-3 mb-6">
-              <span
-                class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm"
-                >{{task.details.get_priority_display|upper}} PRIORITY</span
-              >
+              {% if task.details %}
+                <span
+                  class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm"
+                  >{{task.details.get_priority_display|upper}} PRIORITY</span
+                >
+              {% endif %}
               <span
                 class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm"
                 >{{ task.status }}</span
               >
             </div>
 
-            <!-- Creation Date -->
-            <div class="text-gray-600 mb-6">{{ task.created_at }}</div>
+            <!-- Metadata -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-gray-600 mb-6">
+              <div><span class="font-semibold text-gray-800">Project:</span> {{ task.project.name }}</div>
+              <div><span class="font-semibold text-gray-800">Due Date:</span> {{ task.due_date }}</div>
+              <div><span class="font-semibold text-gray-800">Created:</span> {{ task.created_at }}</div>
+            </div>
 
             <!-- Task Team -->
             <div class="mb-9">
@@ -112,17 +118,31 @@
             </p>
           </div>
 
+          <!-- Notes -->
+          <div class="bg-white p-6 rounded-lg shadow-sm mb-6">
+            <h2 class="text-xl font-bold mb-4">NOTES</h2>
+            <p class="text-gray-600">
+              {% if task.details and task.details.notes %}
+                {{ task.details.notes }}
+              {% else %}
+                No notes provided.
+              {% endif %}
+            </p>
+          </div>
+
           <!-- Assets -->
           <div class="bg-white p-6 rounded-lg shadow-sm">
             <h2 class="text-xl font-bold mb-4">ASSETS</h2>
             <div class="space-y-4">
-              {% comment %} {% if task.details and task.details.asset %} {% endcomment %}
-              <img
-                src="{{ task.details.asset.url }}"
-                alt="Task Manager App Screenshot 1"
-                class="w-full rounded-lg"
-              />
-
+              {% if task.details and task.details.asset %}
+                <img
+                  src="{{ task.details.asset.url }}"
+                  alt="{{ task.title }} Asset"
+                  class="w-full rounded-lg"
+                />
+              {% else %}
+                <p class="text-gray-500 text-sm">No asset uploaded.</p>
+              {% endif %}
             </div>
           </div>
         </div>

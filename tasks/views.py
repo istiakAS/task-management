@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse
 from tasks.forms import TaskForm, TaskModelForm, TaskDetailModelForm
 from .models import Task, Project
@@ -8,11 +8,10 @@ from django.contrib.auth.decorators import user_passes_test, login_required, per
 from users.views import is_admin
 from django.views import View
 from django.utils.decorators import method_decorator
-from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.mixins import PermissionRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin, UserPassesTestMixin
 from django.views.generic.base import ContextMixin
-from django.views.generic import ListView, DetailView, UpdateView
-
+from django.views.generic import ListView, DetailView, UpdateView, TemplateView, DeleteView
+from django.urls import reverse_lazy
 
 
 
@@ -24,6 +23,15 @@ def is_manager(user):
 
 def is_employee(user):
     return user.groups.filter(name='Employee').exists()
+
+
+class AuthenticatedRoleMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Require authentication and redirect unauthorized users to no_permissions."""
+
+    def handle_no_permission(self):
+        if not self.request.user.is_authenticated:
+            return super().handle_no_permission()
+        return redirect('no_permissions')
 
 @user_passes_test(is_manager, login_url='no_permissions')
 def manager_dashboard(request):
@@ -59,10 +67,53 @@ def manager_dashboard(request):
     }
     return render(request, "dashboard/manager-dashboard.html", context)
 
+# class based view for manager dashboard
+
+class ManagerDashboardView(UserPassesTestMixin, ListView):
+    model = Task
+    template_name = "dashboard/manager-dashboard.html"
+    context_object_name = "tasks"
+
+    def test_func(self):
+        return is_manager(self.request.user)
+
+    def handle_no_permission(self):
+        from django.shortcuts import redirect
+        return redirect('no_permissions')
+
+    def get_queryset(self):
+        task_type = self.request.GET.get('type', 'all')
+
+        queryset = (
+            Task.objects
+            .select_related('details')
+            .prefetch_related('assigned_to')
+        )
+
+        if task_type == 'completed':
+            queryset = queryset.filter(status='COMPLETED')
+
+        elif task_type == 'in_progress':
+            queryset = queryset.filter(status='IN_PROGRESS')
+
+        elif task_type == 'pending':
+            queryset = queryset.filter(status='PENDING')
+
+        return queryset
+
 @user_passes_test(is_employee)
 def employee_dashboard(request):
     return render(request, "dashboard/user-dashboard.html")
 
+
+class EmployeeDashboardView(UserPassesTestMixin, TemplateView):
+    template_name = "dashboard/user-dashboard.html"
+
+    def test_func(self):
+        return is_employee(self.request.user)
+
+    def handle_no_permission(self):
+        return redirect("no_permissions")
 
 @login_required
 @permission_required("tasks.add_task", login_url="no_permissions")
@@ -190,12 +241,16 @@ update_decorators = [login_required, permission_required("tasks.add_task", login
 #             messages.success(request, "Task updated successfully!")
 #             return redirect('update-task', id=task.id)  # redirect to the same page after successful submission
 
-class UpdateTask(UpdateView):
+class UpdateTask(AuthenticatedRoleMixin, UpdateView):
     model = Task 
     form_class = TaskModelForm 
     template_name = 'task_form.html'
     context_object_name = 'task'
     pk_url_kwarg = 'id'
+
+    def test_func(self):
+        user = self.request.user
+        return is_manager(user) or is_admin(user) or user.has_perm('tasks.change_task')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -218,11 +273,15 @@ class UpdateTask(UpdateView):
             task = task_form.save()
             task_detail = task_detail_form.save(commit=False)
             task_detail.task = task  # set the task for the task detail
-            task_detail_form.save()  # save the task detail
+            task_detail.save()  # save the task detail
 
             messages.success(request, "Task updated successfully!")
             return redirect('update-task', self.object.id)  # redirect to the same page after successful submission
-        return redirect('update-task', self.object.id)
+
+        context = self.get_context_data(object=self.object)
+        context['task_form'] = task_form
+        context['task_detail_form'] = task_detail_form
+        return render(request, self.template_name, context)
 
 
 
@@ -237,6 +296,29 @@ def delete_task(request, id):
     else:
         messages.error(request, "Something went wrong!")
         return redirect('manager-dashboard')  # redirect to the manager dashboard if not a POST request
+
+# class based view for delete task
+class DeleteTaskView(
+    AuthenticatedRoleMixin,
+    DeleteView
+):
+    model = Task
+    pk_url_kwarg = "id"
+    success_url = reverse_lazy("manager-dashboard")
+
+    def test_func(self):
+        user = self.request.user
+        return is_manager(user) or is_admin(user) or user.has_perm("tasks.delete_task")
+
+    def get_object(self, queryset=None):
+        return get_object_or_404(Task, id=self.kwargs["id"])
+
+    def form_valid(self, form):
+        messages.success(
+            self.request,
+            "Task deleted successfully!"
+        )
+        return super().form_valid(form)
 
 @login_required
 @permission_required("tasks.view_task", login_url="no_permissions")
@@ -275,11 +357,18 @@ def task_details(request, task_id):
         
     return render(request, 'task_details.html', {"task" : task, 'status_choices' : status_choices})
 
-class TaskDetail(DetailView):
+class TaskDetail(AuthenticatedRoleMixin, DetailView):
     model = Task 
     template_name = 'task_details.html'
     context_object_name = 'task'
     pk_url_kwarg = 'task_id'
+
+    def test_func(self):
+        user = self.request.user
+        if is_manager(user) or is_admin(user):
+            return True
+        task = self.get_object()
+        return task.assigned_to.filter(pk=user.pk).exists()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -289,8 +378,11 @@ class TaskDetail(DetailView):
     def post(self, request, *args, **kwargs):
         task = self.get_object()
         selected_status = request.POST.get('task_status')
-        task.status = selected_status
-        task.save()
+        valid_statuses = {choice[0] for choice in Task.STATUS_CHOICES}
+        if selected_status in valid_statuses:
+            task.status = selected_status
+            task.save()
+            messages.success(request, "Task status updated successfully!")
         return redirect('task-details', task.id)
 
 
