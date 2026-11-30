@@ -242,3 +242,27 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertIn('task_form', update_resp.context)
         self.assertIn('task_detail_form', update_resp.context)
         self.assertTrue(update_resp.context['task_form'].errors)
+
+    def test_phase4_templates_responsive_and_consistent(self):
+        add_perm = Permission.objects.get(codename='add_task', content_type__app_label='tasks')
+        view_proj_perm = Permission.objects.get(codename='view_project', content_type__app_label='tasks')
+        self.manager.user_permissions.add(add_perm, view_proj_perm)
+        self.client.force_login(self.manager)
+
+        dash_resp = self.client.get(reverse('manager-dashboard'))
+        self.assertContains(dash_resp, 'max-w-7xl')
+        self.assertContains(dash_resp, 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4')
+        self.assertNotContains(dash_resp, 'w-[1450px]')
+        self.assertNotContains(dash_resp, 'placekitten.com')
+        self.assertNotContains(dash_resp, 'index.html')
+        self.assertContains(dash_resp, 'TaskMaster')
+
+        create_get = self.client.get(reverse('create-task'))
+        self.assertContains(create_get, 'Create Task')
+
+        update_get = self.client.get(reverse('update-task', args=[self.task.id]))
+        self.assertContains(update_get, 'Update Task')
+
+        show_resp = self.client.get(reverse('view-task'))
+        self.assertContains(show_resp, 'TaskMaster')
+        self.assertContains(show_resp, 'Projects Overview')

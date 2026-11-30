@@ -35,10 +35,10 @@
           <div class="w-full md:w-1/4 mb-8 md:mb-0">
             <h4 class="text-lg font-semibold mb-4">Quick Links</h4>
             <ul class="text-gray-400 space-y-2">
-              <li><a href="#" class="hover:text-white">Home</a></li>
-              <li><a href="#" class="hover:text-white">Features</a></li>
-              <li><a href="#" class="hover:text-white">Pricing</a></li>
-              <li><a href="#" class="hover:text-white">Contact</a></li>
+              <li><a href="{% url 'home' %}" class="hover:text-white">Home</a></li>
+              <li><a href="{% url 'home' %}#features" class="hover:text-white">Features</a></li>
+              <li><a href="{% url 'sign_in' %}" class="hover:text-white">Sign In</a></li>
+              <li><a href="{% url 'sign-up' %}" class="hover:text-white">Sign Up</a></li>
             </ul>
           </div>
           <div class="w-full md:w-1/4 mb-8 md:mb-0">
@@ -76,24 +76,28 @@
     </footer>
 
     <script>
-      document
-        .getElementById("menu-toggle")
-        .addEventListener("click", function () {
-          document.getElementById("mobile-menu").classList.toggle("hidden");
+      const menuToggle = document.getElementById("menu-toggle");
+      const mobileMenu = document.getElementById("mobile-menu");
+      if (menuToggle && mobileMenu) {
+        menuToggle.addEventListener("click", function () {
+          mobileMenu.classList.toggle("hidden");
+        });
+      }
+
+      const userMenuButton = document.getElementById("user-menu-button");
+      const userMenu = document.getElementById("user-menu");
+      if (userMenuButton && userMenu) {
+        userMenuButton.addEventListener("click", function () {
+          userMenu.classList.toggle("hidden");
         });
 
-      document
-        .getElementById("user-menu-button")
-        .addEventListener("click", function () {
-          document.getElementById("user-menu").classList.toggle("hidden");
+        // Close the dropdown when clicking outside
+        window.addEventListener("click", function (e) {
+          if (!userMenuButton.contains(e.target) && !userMenu.contains(e.target)) {
+            userMenu.classList.add("hidden");
+          }
         });
-
-      // Close the dropdown when clicking outside
-      window.addEventListener("click", function (e) {
-        if (!document.getElementById("user-menu-button").contains(e.target)) {
-          document.getElementById("user-menu").classList.add("hidden");
-        }
-      });
+      }
     </script>
   </body>
 </html>

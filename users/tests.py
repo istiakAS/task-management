@@ -79,3 +79,39 @@ class ProfileSecurityTests(TestCase):
             self.assertEqual(humanized_date(feb_28), 'Yesterday at 02:30 PM')
             naive_mar_1 = datetime(2026, 3, 1, 9, 15)
             self.assertEqual(humanized_date(naive_mar_1), 'Today at 09:15 AM')
+
+    def test_phase4_public_and_account_templates_consistency(self):
+        home_resp = self.client.get(reverse('home'))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, 'if (userMenuButton && userMenu)')
+        self.assertContains(home_resp, f'href="{reverse("sign_in")}"')
+        self.assertContains(home_resp, f'href="{reverse("sign-up")}"')
+        self.assertNotContains(home_resp, 'href="#">Get Started')
+        self.assertNotContains(home_resp, 'href="#">Start Free Trial')
+
+        no_perm_resp = self.client.get(reverse('no_permissions'))
+        self.assertEqual(no_perm_resp.status_code, 200)
+        self.assertContains(no_perm_resp, 'TaskMaster')
+
+        reset_resp = self.client.get(reverse('password_reset'))
+        self.assertContains(reset_resp, 'Reset Password')
+        self.assertNotContains(reset_resp, '<h2 class="text-2xl font-bold text-center mb-6">\n                Sign In')
+
+        self.client.force_login(self.user)
+        pw_change_resp = self.client.get(reverse('password-change'))
+        self.assertContains(pw_change_resp, 'Change Password')
+
+        pw_done_resp = self.client.get(reverse('password_change_done'))
+        self.assertContains(pw_done_resp, 'Password Changed Successfully')
+        self.assertContains(pw_done_resp, 'TaskMaster')
+
+        superuser = User.objects.create_superuser(
+            username='admin_ui', password='Password123!', email='adminui@example.com'
+        )
+        self.client.force_login(superuser)
+        admin_resp = self.client.get(reverse('admin-dashboard'))
+        self.assertEqual(admin_resp.status_code, 200)
+        self.assertContains(admin_resp, 'TaskMaster')
+        self.assertContains(admin_resp, '@tailwindcss/browser@4')
+        self.assertNotContains(admin_resp, 'avater.png')
+        self.assertNotContains(admin_resp, 'index.html')

@@ -1,21 +1,24 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head>
-<body>
-    <div>
-        <ol>
-            {% for project in projects %}
-                <li>
-                    <p>{{ project.name }}</p>
-                    <p>Number of Tasks: {{ project.num_task }}</p>
-                </li>
-            {% endfor %}
-        </ol>
-       
-    </div>
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}Projects & Tasks{% endblock title %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
+  <div class="flex justify-between items-center mb-6">
+    <h1 class="text-3xl font-bold text-gray-800">Projects Overview</h1>
+    <a href="{% url 'create-project' %}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-semibold">
+      Create Project
+    </a>
+  </div>
+  <div class="bg-white rounded-xl shadow-sm p-6">
+    <ol class="list-decimal list-inside space-y-4">
+      {% for project in projects %}
+        <li class="border-b border-gray-100 pb-3 last:border-b-0">
+          <span class="font-semibold text-gray-800">{{ project.name }}</span>
+          <p class="text-sm text-gray-600 ml-5">Number of Tasks: {{ project.num_task }}</p>
+        </li>
+      {% empty %}
+        <li class="text-gray-500">No projects found.</li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>
+{% endblock content %}

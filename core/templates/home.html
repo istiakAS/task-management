@@ -13,7 +13,7 @@
           Empower your team with our intuitive task management solution
           </p>
           <a
-            href="#"
+            href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
             class="bg-white text-blue-600 px-8 py-4 rounded-md font-semibold text-lg hover:bg-gray-100 transition duration-300"
             >Get Started</a
           >
@@ -21,10 +21,10 @@
       </section>
 
       <!-- Features Section -->
-      <section class="py-24 md:py-32"
+      <section id="features" class="py-24 md:py-32"
       style="background: linear-gradient(135deg,#0f172a,#172554,#1e3a8a);">
         <div class="container mx-auto px-6">
-          <h2 class="animate-text text-3xl font-bold text-center mb-16">
+          <h2 class="animate-text text-3xl font-bold text-center text-white mb-16">
             Tailored for Every Role
           </h2>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-12">
@@ -73,7 +73,7 @@
             Join thousands of organizations already using TaskMaster
           </p>
           <a
-            href="#"
+            href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
             class="bg-blue-500 text-white px-8 py-4 rounded-md font-semibold text-lg hover:bg-blue-600 transition duration-300"
             >Start Free Trial</a
           >
