@@ -1,40 +1,48 @@
 {% extends "admin/dashboard.html" %}
+{% block title %}Groups and Permissions{% endblock title %}
 {% block content %}
-
-    <div class="w-2/3 mx-auto my-8">
-        <h2 class="text-2xl font-bold mb-4">Groups and Permissions</h2>
-            <div class="overflow-x-auto">
-            <table class="table-auto w-full border-collapse border border-gray-300">
-            <thead>
-                <tr class="bg-gray-100">
-                <th class="border border-gray-300 px-4 py-2">Group Name</th>
-                <th class="border border-gray-300 px-4 py-2">Permissions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- Example group data -->
-
-                {% for group in groups %}
-                    <tr class="odd:bg-white even:bg-gray-50">
-                    <td class="border border-gray-300 px-4 py-2 font-medium">
-                        {{ group.name }}
-                    </td>
-                    <td class="border border-gray-300 px-4 py-2">
-                        <ul class="list-disc list-inside">
-                            {% for permission in group.permissions.all %}
-                                <li>{{ permission.name }} | {{ permission.codename }}</li>
-                            {% empty %}
-                                <span class="text-gray-500 italic">No permissions assigned</span>
-                            {% endfor %}
-                        </ul>
-                    </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-            </table>
-      </div>
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+  <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h2 class="text-2xl font-bold text-[#F8FAFC]">Groups and Permissions</h2>
+    <a href="{% url 'create-group' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">
+      Create Group
+    </a>
+  </div>
+  <div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-white/10">
+        <thead class="bg-slate-950/60">
+          <tr>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Group Name</th>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Permissions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/10">
+          {% for group in groups %}
+            <tr class="hover:bg-white/5 transition">
+              <td class="px-6 py-4 font-semibold text-[#F8FAFC] align-top whitespace-nowrap">
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                  {{ group.name }}
+                </span>
+              </td>
+              <td class="px-6 py-4 text-sm text-[#CBD5E1]">
+                <ul class="list-disc list-inside space-y-1">
+                  {% for permission in group.permissions.all %}
+                    <li>{{ permission.name }} <span class="text-[#94A3B8]">| {{ permission.codename }}</span></li>
+                  {% empty %}
+                    <li class="list-none text-[#94A3B8] italic">No permissions assigned</li>
+                  {% endfor %}
+                </ul>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="2" class="px-6 py-6 text-center text-[#94A3B8]">No groups found.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-   
+  </div>
+</div>
 {% endblock content %}
-
-

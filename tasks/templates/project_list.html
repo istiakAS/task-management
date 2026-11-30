@@ -1,47 +1,55 @@
 {% extends "base.html" %}
 {% block title %}Projects{% endblock title %}
 {% block content %}
-<div class="container mx-auto px-6 py-8 max-w-5xl min-h-screen">
-  <div class="flex justify-between items-center mb-6">
-    <h1 class="text-3xl font-bold text-gray-800">Projects</h1>
-    <a href="{% url 'create-project' %}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-semibold">
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+  <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
+    <h1 class="text-3xl font-bold text-[#F8FAFC]">Projects</h1>
+    <a href="{% url 'create-project' %}" class="btn-cosmic px-4 py-2 rounded-lg font-semibold">
       Create Project
     </a>
   </div>
 
   {% if messages %}
-    {% for message in messages %}
-      <div class="px-4 py-2 mb-4 rounded text-white {% if message.tags == 'success' %}bg-green-500{% else %}bg-blue-500{% endif %}">
-        {{ message }}
-      </div>
-    {% endfor %}
+    <div class="mb-4 space-y-2">
+      {% for message in messages %}
+        <div class="px-4 py-2.5 rounded-lg border {% if message.tags == 'success' %}bg-emerald-500/20 border-emerald-400/30 text-emerald-200{% else %}bg-sky-500/20 border-sky-400/30 text-sky-200{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    </div>
   {% endif %}
 
-  <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-    <table class="min-w-full divide-y divide-gray-200">
-      <thead class="bg-gray-50">
-        <tr>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Description</th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Start Date</th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tasks</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-gray-100">
-        {% for project in projects %}
-          <tr class="hover:bg-gray-50">
-            <td class="px-6 py-4 font-semibold text-gray-800">{{ project.name }}</td>
-            <td class="px-6 py-4 text-gray-600">{{ project.description|default:"No description" }}</td>
-            <td class="px-6 py-4 text-gray-600">{{ project.start_date }}</td>
-            <td class="px-6 py-4 text-gray-800">{{ project.num_task }}</td>
-          </tr>
-        {% empty %}
+  <div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-white/10">
+        <thead class="bg-slate-950/50">
           <tr>
-            <td colspan="4" class="px-6 py-6 text-center text-gray-500">No projects created yet.</td>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Name</th>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Description</th>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Start Date</th>
+            <th class="px-6 py-3 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Tasks</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody class="divide-y divide-white/10">
+          {% for project in projects %}
+            <tr class="hover:bg-white/5 transition">
+              <td class="px-6 py-4 font-semibold text-[#F8FAFC]">{{ project.name }}</td>
+              <td class="px-6 py-4 text-[#CBD5E1]">{{ project.description|default:"No description" }}</td>
+              <td class="px-6 py-4 text-[#94A3B8]">{{ project.start_date }}</td>
+              <td class="px-6 py-4">
+                <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-500/20 text-cyan-300 border border-sky-400/30">
+                  {{ project.num_task }}
+                </span>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="px-6 py-6 text-center text-[#94A3B8]">No projects created yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 {% endblock content %}

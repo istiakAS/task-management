@@ -23,55 +23,47 @@ class StyledFormMixin:
         super().__init__(*args, **kwargs)
         self.applied_styled_widgets()
 
-    default_classes = "border-2 border-gray-300 w-full p-3 rounded-lg shadow-sm focus:outline-none focus:border-rose-400 focus:ring-rose-500"
+    default_classes = "w-full p-3 rounded-lg bg-slate-900/80 border border-white/15 text-slate-100 placeholder-slate-400 shadow-sm focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
 
     def applied_styled_widgets(self):
         for field_name, field in self.fields.items():
+            label_text = (field.label or field_name).lower()
             if isinstance(field.widget, forms.TextInput):
                 field.widget.attrs.update({
                     "class": self.default_classes,
-                    "placeholder": f"Enter {field.label.lower()}"
+                    "placeholder": f"Enter {label_text}"
                 })
             elif isinstance(field.widget, forms.Textarea):
                 field.widget.attrs.update({
                     "class": f"{self.default_classes} resize-none",
-                    "placeholder": f"Enter {field.label.lower()}",
+                    "placeholder": f"Enter {label_text}",
                     "rows": 5
                 })
             elif isinstance(field.widget, forms.SelectDateWidget):
                 field.widget.attrs.update({
-                    "class": "border-2 border-gray-300 p-3 rounded-lg shadow-sm focus:outline-none focus:border-rose-400 focus:ring-rose-500"
+                    "class": "bg-slate-900/80 border border-white/15 text-slate-100 p-3 rounded-lg shadow-sm focus:outline-none focus:border-cyan-400"
                 })
             elif isinstance(field.widget, forms.CheckboxSelectMultiple):
                 field.widget.attrs.update({
-                    "class": "space-y-2"  # added space between checkboxes
+                    "class": "space-y-2 text-slate-200"  # added space between checkboxes
                 })
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.update({
-                "class": self.default_classes
+                    "class": self.default_classes
                 })
             elif isinstance(field.widget, forms.PasswordInput):
                 field.widget.attrs.update({
-                "class": self.default_classes,
-                "placeholder": f"Enter {field.label or field_name.lower()}"
+                    "class": self.default_classes,
+                    "placeholder": f"Enter {label_text}"
                 })
             elif isinstance(field.widget, forms.EmailInput):
                 field.widget.attrs.update({
-                "class": self.default_classes,
-                "placeholder": f"Enter {field.label.lower()}"
+                    "class": self.default_classes,
+                    "placeholder": f"Enter {label_text}"
                 })
             elif isinstance(field.widget, forms.FileInput):
                 field.widget.attrs.update({
-                    "class": """
-                    w-full
-                    p-3
-                    bg-white
-                    rounded-lg
-                    border-2
-                    border-gray-300
-                    text-gray-700
-                    cursor-pointer
-                    """
+                    "class": "w-full p-3 bg-slate-900/80 rounded-lg border border-white/15 text-slate-200 cursor-pointer file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-sky-500/20 file:text-cyan-300 hover:file:bg-sky-500/30"
                 })
 
 

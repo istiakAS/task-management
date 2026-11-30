@@ -1,60 +1,63 @@
 {% extends "dashboard/dashboard.html" %}
 {% block title %}Manager Dashboard{% endblock title %}
 {% block tasks %}
-   
-   <!-- task table  -->
-        <div class="bg-white rounded-xl shadow-sm mb-9 overflow-x-auto">
-          <div class="min-w-[640px]">
-          <div class="grid grid-cols-4 p-4 border-b border-gray-100 text-sm text-gray-500">
-            <div>TASK TITLE</div>
-            <div>PRIORITY</div>
-            <div>TEAM</div>
-            <div>CREATED AT</div>
+
+<!-- task table -->
+<div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl mb-9 overflow-x-auto">
+  <div class="min-w-[640px]">
+    <div class="grid grid-cols-4 p-4 bg-slate-950/50 border-b border-white/10 text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+      <div>TASK TITLE</div>
+      <div>PRIORITY</div>
+      <div>TEAM</div>
+      <div>CREATED AT</div>
+    </div>
+    <!-- task items -->
+    <div class="divide-y divide-white/10">
+      {% for task in tasks %}
+        <div class="grid grid-cols-4 p-4 gap-4 items-center hover:bg-white/5 transition">
+          <!-- TASK TITLE -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="w-2 h-2 bg-cyan-400 rounded-full"></div>
+            <a href="{% url 'task-details' task.id %}" class="font-medium text-[#F8FAFC] hover:text-cyan-400 transition">
+              {{ task.title }}
+            </a>
+            <a href="{% url 'update-task' task.id %}" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 transition">
+              Edit
+            </a>
+            <form action="{% url 'delete-task' task.id %}" method="POST">
+              {% csrf_token %}
+              <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30 transition">
+                Delete
+              </button>
+            </form>
           </div>
-          <!-- task items -->
-          <div class="divide-y divide-gray-100">
-           {% for task in tasks %}
-             <div class="grid grid-cols-4 p-4 gap-4 items-center">
-  
-              <!-- TASK TITLE -->
-              <div class="flex items-center gap-2">
-                <div class="w-2 h-2 bg-green-500 rounded-full"></div>
-                <a href="{% url 'task-details' task.id %}"> {{ task.title }} </a>
-                <a href="{% url "update-task" task.id %}" class='px-2 py-1 bg-green-500 text-white rounded'>Edit</a>
-                
-                <form action="{% url 'delete-task' task.id %}" method="POST">
-                  {% csrf_token %}
-                  <button type="submit" class='px-2 py-1 bg-red-500 text-white rounded'>Delete</button>
-                </form>
-              </div>
 
-              <!-- PRIORITY -->
-              <div>
-                <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-sm">
-                  {{task.details.get_priority_display}}
-                </span>
-              </div>
-
-              <!-- TEAM -->
-              <div class="flex -space-x-2">
-                {% for emp in task.assigned_to.all %}
-                  <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-sm border-2 border-white">
-                    {{ emp.first_name |slice:":1" }}
-                  </div>
-                {% endfor %}
-                
-              </div>
-
-              <!-- CREATED AT -->
-              <div>
-                <span class="text-gray-500">{{ task.created_at|timesince }}</span>
-              </div>
-
-            </div>
-           {% endfor %}
+          <!-- PRIORITY -->
+          <div>
+            <span class="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-semibold">
+              {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
+            </span>
           </div>
-        
+
+          <!-- TEAM -->
+          <div class="flex -space-x-2">
+            {% for emp in task.assigned_to.all %}
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[#F8FAFC] text-xs font-semibold border-2 border-slate-900">
+                {{ emp.first_name|default:emp.username|slice:":1"|upper }}
+              </div>
+            {% endfor %}
+          </div>
+
+          <!-- CREATED AT -->
+          <div>
+            <span class="text-[#94A3B8] text-sm">{{ task.created_at|timesince }} ago</span>
           </div>
         </div>
+      {% empty %}
+        <div class="p-6 text-center text-[#94A3B8]">No tasks found.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
 
 {% endblock tasks %}

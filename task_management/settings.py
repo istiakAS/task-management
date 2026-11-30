@@ -84,17 +84,23 @@ WSGI_APPLICATION = 'task_management.wsgi.application'
 # }
 
 # for POSTGRESQL
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.postgresql',
+#         'NAME': config('DATABASE_NAME', default=''),
+#         'USER': config('DATABASE_USER',default=''),
+#         'PASSWORD': config('DATABASE_PASSWORD',default=''),
+#         'HOST': config('DATABASE_HOST', default='localhost'),
+#         'PORT': config('DATABASE_PORT', cast=int, default=5432)
+#     }
+# }
+
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DATABASE_NAME', default=''),
-        'USER': config('DATABASE_USER',default=''),
-        'PASSWORD': config('DATABASE_PASSWORD',default=''),
-        'HOST': config('DATABASE_HOST', default='localhost'),
-        'PORT': config('DATABASE_PORT', cast=int, default=5432)
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
-
 
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators

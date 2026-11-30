@@ -1,41 +1,36 @@
 {% extends "base.html" %}
+{% block title %}Update Profile{% endblock title %}
 {% block content %}
-<div class="min-h-screen flex items-center justify-center bg-gradient-to-r from-blue-600 to-purple-700 py-10">
+<div class="flex-grow flex items-center justify-center py-10 px-4">
+  <div class="w-full max-w-2xl glass-card cosmic-form rounded-2xl shadow-2xl p-8">
+    <h2 class="text-3xl font-bold text-center text-[#F8FAFC] mb-8">
+      Update Profile
+    </h2>
 
-    <div class="w-full max-w-2xl bg-white/10 backdrop-blur-lg border border-white/20 rounded-2xl shadow-2xl p-8">
+    <form method="POST" enctype="multipart/form-data">
+      {% csrf_token %}
 
-        <h2 class="text-4xl font-bold text-center text-white mb-8">
-            Update Profile
-        </h2>
+      <div class="space-y-4">
+        {% for field in form %}
+          <div>
+            <label for="{{ field.id_for_label }}" class="block text-[#CBD5E1] font-medium mb-2">
+              {{ field.label }}
+            </label>
+            {{ field }}
 
-        <form method="POST" enctype="multipart/form-data">
-            {% csrf_token %}
+            {% if field.errors %}
+              <p class="text-rose-300 text-sm mt-1">
+                {{ field.errors }}
+              </p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
 
-            <div class="space-y-5">
-                {% for field in form %}
-                <div>
-                    <label class="block text-white font-medium mb-2">
-                        {{ field.label }}
-                    </label>
-                    {{ field }}
-
-                    {% if field.errors %}
-                        <p class="text-red-300 text-sm mt-1">
-                            {{ field.errors }}
-                        </p>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-
-            <button
-                class="w-full mt-6 py-3 rounded-xl bg-white text-blue-600 font-bold hover:bg-blue-100 transition">
-                Update Profile
-            </button>
-
-        </form>
-
-    </div>
-
+      <button type="submit" class="btn-cosmic w-full mt-6 py-3 rounded-xl font-bold">
+        Update Profile
+      </button>
+    </form>
+  </div>
 </div>
 {% endblock content %}

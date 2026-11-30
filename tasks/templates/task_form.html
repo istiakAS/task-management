@@ -1,25 +1,30 @@
 {% extends "base.html" %}
 {% block title %}{% if task %}Update Task{% else %}Create Task{% endif %}{% endblock title %}
 {% block content %}
-    <div class="flex justify-center items-center min-h-screen py-8 px-4">
+<div class="flex-grow flex justify-center items-center py-10 px-4">
+  <div class="glass-card cosmic-form shadow-2xl rounded-2xl p-8 w-full max-w-lg">
+    <h2 class="text-2xl font-bold text-center mb-6 text-[#F8FAFC]">
+      {% if task %}Update Task{% else %}Create Task{% endif %}
+    </h2>
 
-        <div class="bg-white shadow-2xl rounded-2xl p-8 w-full max-w-lg">
-            <h2 class="text-2xl font-bold text-center mb-6 text-gray-800">
-                {% if task %}Update Task{% else %}Create Task{% endif %}
-            </h2>
+    {% if messages %}
+      <div class="mb-4 space-y-2">
+        {% for message in messages %}
+          <div class="px-4 py-2.5 rounded-lg border {% if message.tags == 'success' %}bg-emerald-500/20 border-emerald-400/30 text-emerald-200{% else %}bg-sky-500/20 border-sky-400/30 text-sky-200{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
 
-            {% if messages %}
-                {% for message in messages %}
-                <div class="px-2 py-1 {% if message.tags == 'success' %}bg-green-500 text-white rounded mb-4{% endif %} ">{{ message }}</div>
-                {% endfor %}
-            {% endif %}
-            <form method="POST" enctype="multipart/form-data">
-                {% csrf_token %}
-                {{ task_form }}
-                {{ task_detail_form }}
-                <button type="submit" class="w-full bg-blue-500 text-white py-2 mt-4 rounded-lg hover:bg-blue-600 transition duration-300 font-semibold">{% if task %}Update Task{% else %}Create Task{% endif %}</button>
-            </form>
-        </div>
-    </div>
+    <form method="POST" enctype="multipart/form-data">
+      {% csrf_token %}
+      {{ task_form }}
+      {{ task_detail_form }}
+      <button type="submit" class="btn-cosmic w-full py-2.5 mt-4 rounded-lg font-semibold">
+        {% if task %}Update Task{% else %}Create Task{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
 {% endblock content %}
- 

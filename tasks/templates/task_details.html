@@ -1,156 +1,145 @@
 {% extends "base.html" %}
-{% block title %} {{task.title}} Task Details {% endblock title %}
+{% block title %}{{ task.title }} - Task Details{% endblock title %}
 {% block content %}
-    <div class="container mx-auto px-4 py-8 max-w-7xl">
-      <h1 class="text-3xl font-bold mb-6"> {{task.title}} </h1>
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+  <h1 class="text-3xl font-bold text-[#F8FAFC] mb-6">{{ task.title }}</h1>
 
-      <!-- Navigation Tabs -->
-      <div class="flex gap-4 mb-8 border-b">
-        <button
-          class="px-4 py-2 bg-blue-50 text-blue-600 rounded-t-lg flex items-center gap-2"
-        >
-          <svg
-            class="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-            ></path>
-          </svg>
-          Task Detail
-        </button>
-        <div class="flex items-center gap-2">
-          <form method='POST'>
-            {% csrf_token %}
-            <select
-              name="task_status"
-              id="task_status"
-              class="px-4 py-2 border rounded-md"
-            >
-            {% for value, label in status_choices %}
-              <option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
+  {% if messages %}
+    <div class="mb-6 space-y-2">
+      {% for message in messages %}
+        <div class="px-4 py-2.5 rounded-lg border {% if message.tags == 'success' %}bg-emerald-500/20 border-emerald-400/30 text-emerald-200{% else %}bg-sky-500/20 border-sky-400/30 text-sky-200{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Navigation Tabs & Status Form -->
+  <div class="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-white/10">
+    <div class="px-4 py-2 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-lg flex items-center gap-2 font-medium">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+      </svg>
+      Task Detail
+    </div>
+    <form method="POST" class="flex flex-wrap items-center gap-3">
+      {% csrf_token %}
+      <select
+        name="task_status"
+        id="task_status"
+        class="px-4 py-2 bg-slate-900/80 border border-white/15 text-[#F8FAFC] rounded-lg focus:outline-none focus:border-cyan-400"
+      >
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" class="bg-slate-900 text-[#F8FAFC]" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button
+        class="btn-cosmic px-4 py-2 rounded-lg font-semibold"
+        type="submit"
+      >
+        Change Status
+      </button>
+    </form>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <!-- Main Content -->
+    <div class="lg:col-span-2">
+      <div class="glass-card p-6 rounded-xl shadow-xl">
+        <!-- Status Tags -->
+        <div class="flex flex-wrap gap-3 mb-6">
+          {% if task.details %}
+            <span class="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 rounded-full text-xs font-semibold">
+              {{ task.details.get_priority_display|upper }} PRIORITY
+            </span>
+          {% endif %}
+          <span class="px-3 py-1 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-full text-xs font-semibold">
+            {{ task.status }}
+          </span>
+        </div>
+
+        <!-- Metadata -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-[#CBD5E1] mb-6 p-4 rounded-xl bg-slate-900/50 border border-white/10">
+          <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Project</span> {{ task.project.name }}</div>
+          <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Due Date</span> {{ task.due_date }}</div>
+          <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Created</span> {{ task.created_at }}</div>
+        </div>
+
+        <!-- Task Team -->
+        <div class="mb-8">
+          <h2 class="text-lg font-bold text-[#F8FAFC] mb-4">TASK TEAM</h2>
+          <div class="space-y-4">
+            {% for emp in task.assigned_to.all %}
+              <div class="flex items-center gap-4">
+                <div class="w-11 h-11 bg-gradient-to-br from-sky-500 to-indigo-500 rounded-full flex items-center justify-center text-[#F8FAFC] font-semibold">
+                  {{ emp.first_name|default:emp.username|slice:":1"|upper }}
+                </div>
+                <div>
+                  <div class="font-semibold text-[#F8FAFC]">{{ emp.get_full_name|default:emp.username }}</div>
+                  <div class="text-sm text-[#94A3B8]">{{ emp.groups.first.name|default:"No Role" }}</div>
+                </div>
+              </div>
+            {% empty %}
+              <p class="text-[#94A3B8] text-sm">No team members assigned.</p>
             {% endfor %}
-              
-            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <a href="{% url 'update-task' task.id %}" class="btn-cosmic px-5 py-2 font-semibold rounded-lg">
+            Edit Task
+          </a>
+          <form action="{% url 'delete-task' task.id %}" method="POST">
+            {% csrf_token %}
             <button
-                class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600"
-                type="submit"
+              class="px-5 py-2 font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30 rounded-lg hover:bg-rose-500/30 transition"
+              type="submit"
             >
-                Change Status
+              Delete Task
             </button>
           </form>
         </div>
       </div>
+    </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Main Content -->
-        <div class="lg:col-span-2">
-          <div class="bg-white p-6 rounded-lg shadow-sm">
-            <!-- Status Tags -->
-            <div class="flex gap-3 mb-6">
-              {% if task.details %}
-                <span
-                  class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm"
-                  >{{task.details.get_priority_display|upper}} PRIORITY</span
-                >
-              {% endif %}
-              <span
-                class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm"
-                >{{ task.status }}</span
-              >
-            </div>
+    <!-- Sidebar -->
+    <div class="lg:col-span-1 space-y-6">
+      <!-- Task Description -->
+      <div class="glass-card p-6 rounded-xl shadow-xl">
+        <h2 class="text-lg font-bold text-[#F8FAFC] mb-3">TASK DESCRIPTION</h2>
+        <p class="text-[#CBD5E1] leading-relaxed">
+          {{ task.description }}
+        </p>
+      </div>
 
-            <!-- Metadata -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-gray-600 mb-6">
-              <div><span class="font-semibold text-gray-800">Project:</span> {{ task.project.name }}</div>
-              <div><span class="font-semibold text-gray-800">Due Date:</span> {{ task.due_date }}</div>
-              <div><span class="font-semibold text-gray-800">Created:</span> {{ task.created_at }}</div>
-            </div>
+      <!-- Notes -->
+      <div class="glass-card p-6 rounded-xl shadow-xl">
+        <h2 class="text-lg font-bold text-[#F8FAFC] mb-3">NOTES</h2>
+        <p class="text-[#CBD5E1] leading-relaxed">
+          {% if task.details and task.details.notes %}
+            {{ task.details.notes }}
+          {% else %}
+            <span class="text-[#94A3B8]">No notes provided.</span>
+          {% endif %}
+        </p>
+      </div>
 
-            <!-- Task Team -->
-            <div class="mb-9">
-              <h2 class="text-xl font-bold mb-4">TASK TEAM</h2>
-              <div class="space-y-4">
-                {% for emp in task.assigned_to.all %}
-                     <div class="flex items-center gap-4">
-                    <div
-                        class="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center text-white"
-                    >
-                        {{ emp.first_name|slice:":1" }}
-                    </div>
-                    <div>
-                        <div class="font-semibold">{{emp.first_name}} {{emp.last_name}}</div>
-                        <div class="text-gray-600">{{ emp.groups.first.name | default:"No Role" }}</div>
-                    </div>
-                    </div>
-                {% endfor %}
-              </div>
-            </div>
-            <div class="flex items-center gap-3">
-              <a href="{% url "update-task" task.id %}" class='w-30 px-4 py-2 font-semibold text-center bg-green-500 text-white rounded-md hover:bg-green-600'>Edit Task</a>
-                
-              <form action="{% url 'delete-task' task.id %}" method="POST">
-                {% csrf_token %}
-                 <button
-                class="px-4 py-2 font-semibold bg-red-500 text-white rounded-md hover:bg-red-600"
-                type="submit"
-                >
-                  Delete Task
-                </button>
-              </form>
-             
-            </div>
-          </div>
-        </div>
-
-        <!-- Sidebar -->
-        <div class="lg:col-span-1">
-          <!-- Task Description -->
-          <div class="bg-white p-6 rounded-lg shadow-sm mb-6">
-            <h2 class="text-xl font-bold mb-4">TASK DESCRIPTION</h2>
-            <p class="text-gray-600">
-              {{ task.description }}
-            </p>
-          </div>
-
-          <!-- Notes -->
-          <div class="bg-white p-6 rounded-lg shadow-sm mb-6">
-            <h2 class="text-xl font-bold mb-4">NOTES</h2>
-            <p class="text-gray-600">
-              {% if task.details and task.details.notes %}
-                {{ task.details.notes }}
-              {% else %}
-                No notes provided.
-              {% endif %}
-            </p>
-          </div>
-
-          <!-- Assets -->
-          <div class="bg-white p-6 rounded-lg shadow-sm">
-            <h2 class="text-xl font-bold mb-4">ASSETS</h2>
-            <div class="space-y-4">
-              {% if task.details and task.details.asset %}
-                <img
-                  src="{{ task.details.asset.url }}"
-                  alt="{{ task.title }} Asset"
-                  class="w-full rounded-lg"
-                />
-              {% else %}
-                <p class="text-gray-500 text-sm">No asset uploaded.</p>
-              {% endif %}
-            </div>
-          </div>
+      <!-- Assets -->
+      <div class="glass-card p-6 rounded-xl shadow-xl">
+        <h2 class="text-lg font-bold text-[#F8FAFC] mb-3">ASSETS</h2>
+        <div class="space-y-4">
+          {% if task.details and task.details.asset %}
+            <img
+              src="{{ task.details.asset.url }}"
+              alt="{{ task.title }} Asset"
+              class="w-full rounded-lg border border-white/10"
+            />
+          {% else %}
+            <p class="text-[#94A3B8] text-sm">No asset uploaded.</p>
+          {% endif %}
         </div>
       </div>
     </div>
+  </div>
+</div>
 {% endblock content %}
-
-
-
-
-

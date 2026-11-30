@@ -1,82 +1,84 @@
 {% extends "base.html" %}
-
+{% block title %}TaskMaster - Streamline Your Workflow{% endblock title %}
 {% block content %}
 {% load static %}
 
 <!-- Hero Section -->
-      <section class="first text-white py-48 md:py-56">
-        <div class="container mx-auto px-6 text-center">
-          <h1 class="animate-text text-4xl md:text-5xl font-bold mb-6">
-            Streamline Your Workflow with TaskMaster
-          </h1>
-          <p class="animate-text text-xl mb-12">
-          Empower your team with our intuitive task management solution
-          </p>
-          <a
-            href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
-            class="bg-white text-blue-600 px-8 py-4 rounded-md font-semibold text-lg hover:bg-gray-100 transition duration-300"
-            >Get Started</a
-          >
-        </div>
-      </section>
+<section class="first py-32 md:py-44">
+  <div class="max-w-7xl mx-auto px-6 text-center">
+    <h1 class="animate-text text-4xl md:text-5xl font-bold text-[#F8FAFC] mb-6">
+      Streamline Your Workflow with TaskMaster
+    </h1>
+    <p class="animate-text text-xl text-[#CBD5E1] mb-10 max-w-2xl mx-auto">
+      Empower your team with our intuitive task management solution
+    </p>
+    <a
+      href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
+      class="btn-cosmic inline-block px-8 py-4 rounded-xl font-semibold text-lg shadow-lg"
+    >
+      Get Started
+    </a>
+  </div>
+</section>
 
-      <!-- Features Section -->
-      <section id="features" class="py-24 md:py-32"
-      style="background: linear-gradient(135deg,#0f172a,#172554,#1e3a8a);">
-        <div class="container mx-auto px-6">
-          <h2 class="animate-text text-3xl font-bold text-center text-white mb-16">
-            Tailored for Every Role
-          </h2>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-12">
-            <!-- Admin Card -->
-            <div class="role-card rounded-lg shadow-md p-8">
-              <h3 class="text-2xl font-semibold mb-6">Admin</h3>
-              <ul class="list-disc list-inside text-gray-600 space-y-3">
-                <li>Manage user roles and permissions</li>
-                <li>Generate comprehensive reports</li>
-                <li>Configure system-wide settings</li>
-                <li>Monitor team performance</li>
-              </ul>
-            </div>
-            <!-- Manager Card -->
-            <div class="role-card rounded-lg shadow-md p-8">
-              <h3 class="text-2xl font-semibold mb-6">Manager</h3>
-              <ul class="list-disc list-inside text-gray-600 space-y-3">
-                <li>Create and assign tasks to employees</li>
-                <li>Track project progress in real-time</li>
-                <li>Set deadlines and priorities</li>
-                <li>Generate team performance reports</li>
-              </ul>
-            </div>
-            <!-- Employee Card -->
-            <div class="role-card rounded-lg shadow-md p-8">
-              <h3 class="text-2xl font-semibold mb-6">Employee</h3>
-              <ul class="list-disc list-inside text-gray-600 space-y-3">
-                <li>View and manage assigned tasks</li>
-                <li>Collaborate with team members</li>
-                <li>Update task status and progress</li>
-                <li>Track personal productivity</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
+<!-- Features Section -->
+<section id="features" class="py-20 md:py-28">
+  <div class="max-w-7xl mx-auto px-6">
+    <h2 class="animate-text text-3xl font-bold text-center text-[#F8FAFC] mb-16">
+      Tailored for Every Role
+    </h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
+      <!-- Admin Card -->
+      <div class="role-card p-8">
+        <h3 class="text-2xl font-semibold mb-6">Admin</h3>
+        <ul class="list-disc list-inside space-y-3">
+          <li>Manage user roles and permissions</li>
+          <li>Generate comprehensive reports</li>
+          <li>Configure system-wide settings</li>
+          <li>Monitor team performance</li>
+        </ul>
+      </div>
+      <!-- Manager Card -->
+      <div class="role-card p-8">
+        <h3 class="text-2xl font-semibold mb-6">Manager</h3>
+        <ul class="list-disc list-inside space-y-3">
+          <li>Create and assign tasks to employees</li>
+          <li>Track project progress in real-time</li>
+          <li>Set deadlines and priorities</li>
+          <li>Generate team performance reports</li>
+        </ul>
+      </div>
+      <!-- Employee Card -->
+      <div class="role-card p-8">
+        <h3 class="text-2xl font-semibold mb-6">Employee</h3>
+        <ul class="list-disc list-inside space-y-3">
+          <li>View and manage assigned tasks</li>
+          <li>Collaborate with team members</li>
+          <li>Update task status and progress</li>
+          <li>Track personal productivity</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
 
-      <!-- Call to Action -->
-     <section class="py-24 md:py-32 text-white"
-      style="background: linear-gradient(135deg,#0f172a,#172554,#1e3a8a);">
-        <div class="container mx-auto px-6 text-center">
-          <h2 class="animate-text text-3xl font-bold mb-6">
-            Ready to Boost Your Team's Productivity?
-          </h2>
-          <p class="animate-text text-xl mb-12">
-            Join thousands of organizations already using TaskMaster
-          </p>
-          <a
-            href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
-            class="bg-blue-500 text-white px-8 py-4 rounded-md font-semibold text-lg hover:bg-blue-600 transition duration-300"
-            >Start Free Trial</a
-          >
-        </div>
-      </section>
+<!-- Call to Action -->
+<section class="py-20 md:py-28">
+  <div class="max-w-4xl mx-auto px-6">
+    <div class="glass-card rounded-2xl p-10 md:p-14 text-center">
+      <h2 class="animate-text text-3xl font-bold text-[#F8FAFC] mb-6">
+        Ready to Boost Your Team's Productivity?
+      </h2>
+      <p class="animate-text text-xl text-[#CBD5E1] mb-10">
+        Join thousands of organizations already using TaskMaster
+      </p>
+      <a
+        href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'sign-up' %}{% endif %}"
+        class="btn-cosmic inline-block px-8 py-4 rounded-xl font-semibold text-lg shadow-lg"
+      >
+        Start Free Trial
+      </a>
+    </div>
+  </div>
+</section>
 {% endblock content %}

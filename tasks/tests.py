@@ -266,3 +266,10 @@ class TaskSecurityAndSignalTests(TestCase):
         show_resp = self.client.get(reverse('view-task'))
         self.assertContains(show_resp, 'TaskMaster')
         self.assertContains(show_resp, 'Projects Overview')
+        self.assertContains(show_resp, 'glass-card')
+        self.assertNotContains(show_resp, 'bg-white ')
+
+        detail_resp = self.client.get(reverse('task-details', args=[self.task.id]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, 'glass-card')
+        self.assertNotContains(detail_resp, 'bg-white ')

@@ -1,20 +1,73 @@
 /* =========================
-   Global Theme
+   Global Cosmic Mesh Theme
 ========================= */
 
-.first {
-    background: linear-gradient(
-        135deg,
-        #0f172a 0%,
-        #172554 50%,
-        #1e3a8a 100%
-    );
-    color: white;
+body.cosmic-bg {
+    background-color: #090D1C;
+    background-image:
+        radial-gradient(circle at 0% 0%, rgba(6, 102, 163, 0.45) 0%, transparent 45%),
+        radial-gradient(circle at 100% 100%, rgba(112, 28, 126, 0.40) 0%, transparent 48%);
+    background-attachment: fixed;
+    color: #CBD5E1;
 }
 
+.glass-card {
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-cosmic {
+    background: linear-gradient(135deg, #0EA5E9, #6366F1);
+    color: #F8FAFC;
+    transition: all 0.25s ease;
+}
+
+.btn-cosmic:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+}
 
 /* =========================
-   Hero Section
+   Django Form Styling
+========================= */
+
+.cosmic-form label {
+    display: block;
+    color: #CBD5E1;
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+    font-size: 0.875rem;
+}
+
+.cosmic-form p,
+.cosmic-form > div {
+    margin-bottom: 1rem;
+}
+
+.cosmic-form .helptext {
+    display: block;
+    color: #94A3B8;
+    font-size: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+.cosmic-form ul.errorlist {
+    color: #FCA5A5;
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+    list-style: none;
+    padding: 0;
+}
+
+.cosmic-form select option {
+    background-color: #0F172A;
+    color: #F8FAFC;
+}
+
+/* =========================
+   Hero & Auth Cards
 ========================= */
 
 .first {
@@ -22,6 +75,7 @@
     min-height: 70vh;
     display: flex;
     align-items: center;
+    color: #F8FAFC;
 }
 
 .first .container {
@@ -29,63 +83,33 @@
     z-index: 1;
 }
 
-
-/* =========================
-   Login Card
-========================= */
-
-.login-bg{
+.login-bg {
     position: relative;
-    min-height: 100vh;
-    overflow: hidden;
+    padding: 3rem 1rem;
 }
 
-.login-bg::before{
-    content: "";
-    position: absolute;
-    inset: 0;
-
-    background:
-        linear-gradient(
-            rgba(0,0,0,0.35),
-            rgba(0,0,0,0.35)
-        ),
-        url("/media/tasks_asset/login.jpg");
-
-    background-size: cover;
-    background-position: center;
-
-    filter: blur(4px);
-    transform: scale(1.05);
-
-    z-index: -1;
-}
-
-.login-card{
-    width: 400px;
-    padding: 30px;
-
-    background: rgba(255,255,255,0.08);
+.login-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 2rem;
+    background: rgba(15, 23, 42, 0.65);
     backdrop-filter: blur(12px);
-
-    border: 2px solid rgba(255,255,255,0.5);
-    border-radius: 20px;
-
-    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
-}
-.signin-btn{
-    background: rgba(110, 138, 182, 0.08);
-    color: #93c5fd;
-
-    border: 2px solid #93c5fd;
-
-    backdrop-filter: blur(8px);
-    transition: all 0.3s ease;
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1rem;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
 }
 
-.signin-btn:hover{
-    background: rgba(147,197,253,0.2);
-    box-shadow: 0 0 20px rgba(147,197,253,0.4);
+.signin-btn {
+    background: linear-gradient(135deg, #0EA5E9, #6366F1);
+    color: #F8FAFC;
+    border: none;
+    transition: all 0.25s ease;
+}
+
+.signin-btn:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
 }
 
 /* =========================
@@ -95,50 +119,42 @@
 .role-card {
     position: relative;
     cursor: pointer;
-
-    background: rgba(255, 255, 255, 0.05);
-
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-
-    border: 1px solid rgba(255, 255, 255, 0.25);
-
-    border-radius: 16px;
-
-    transition: all 0.4s ease;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1rem;
+    transition: all 0.35s ease;
 }
 
 .role-card h3 {
-    color: #ffffff;
-    transition: all 0.4s ease;
+    color: #F8FAFC;
+    transition: all 0.35s ease;
 }
 
 .role-card ul {
-    color: #cbd5e1;
+    color: #CBD5E1;
 }
 
 .role-card:hover {
-    transform: translateY(-12px);
-    box-shadow: 0 20px 40px rgba(59, 130, 246, 0.25);
-    border-color: #60a5fa;
+    transform: translateY(-8px);
+    box-shadow: 0 20px 40px rgba(14, 165, 233, 0.22);
+    border-color: rgba(56, 189, 248, 0.45);
 }
 
 .role-card:hover h3 {
-    color: #60a5fa;
+    color: #38BDF8;
 }
 
-
 /* =========================
-   Text Animation
+   Text & Button Animations
 ========================= */
 
 @keyframes fadeUp {
-
     from {
         opacity: 0;
-        transform: translateY(40px);
+        transform: translateY(30px);
     }
-
     to {
         opacity: 1;
         transform: translateY(0);
@@ -146,28 +162,14 @@
 }
 
 .animate-text {
-    animation: fadeUp 1s ease forwards;
+    animation: fadeUp 0.8s ease forwards;
 }
 
-
-/* =========================
-   Button Animation
-========================= */
-
 .btn-primary {
-    transition: all 0.4s ease;
+    transition: all 0.3s ease;
 }
 
 .btn-primary:hover {
-    transform: translateY(-3px) scale(1.03);
-    box-shadow: 0 15px 30px rgba(59, 130, 246, 0.4);
-}
-
-
-/* =========================
-   Footer
-========================= */
-
-footer {
-    background: #0b1120;
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 12px 28px rgba(14, 165, 233, 0.35);
 }
