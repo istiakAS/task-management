@@ -1,7 +1,11 @@
+from datetime import date, datetime
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
+from users.templatetags.custom_filters import humanized_date
 from users.views import is_admin
 
 User = get_user_model()
@@ -62,3 +66,16 @@ class ProfileSecurityTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, 'alice.new@example.com')
         self.assertEqual(self.user.bio, 'Updated bio')
+
+    def test_password_reset_url_typo_fixed(self):
+        self.assertEqual(reverse('password_reset'), '/users/password-reset/')
+        self.assertEqual(self.client.get(reverse('password_reset')).status_code, 200)
+
+    def test_humanized_date_handles_first_of_month_and_naive_datetime(self):
+        self.assertEqual(humanized_date(None), 'No login record available')
+        tz = timezone.get_current_timezone()
+        feb_28 = timezone.make_aware(datetime(2026, 2, 28, 14, 30), tz)
+        with patch('users.templatetags.custom_filters.timezone.localdate', return_value=date(2026, 3, 1)):
+            self.assertEqual(humanized_date(feb_28), 'Yesterday at 02:30 PM')
+            naive_mar_1 = datetime(2026, 3, 1, 9, 15)
+            self.assertEqual(humanized_date(naive_mar_1), 'Today at 09:15 AM')

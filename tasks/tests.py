@@ -225,3 +225,20 @@ class TaskSecurityAndSignalTests(TestCase):
         )
         self.assertRedirects(create_resp, reverse('project-list'))
         self.assertTrue(Project.objects.filter(name='Beta Project').exists())
+
+    def test_create_and_update_task_invalid_post_renders_errors(self):
+        add_perm = Permission.objects.get(codename='add_task', content_type__app_label='tasks')
+        self.manager.user_permissions.add(add_perm)
+        self.client.force_login(self.manager)
+
+        create_resp = self.client.post(reverse('create-task'), {'title': ''})
+        self.assertEqual(create_resp.status_code, 200)
+        self.assertIn('task_form', create_resp.context)
+        self.assertIn('task_detail_form', create_resp.context)
+        self.assertTrue(create_resp.context['task_form'].errors)
+
+        update_resp = self.client.post(reverse('update-task', args=[self.task.id]), {'title': ''})
+        self.assertEqual(update_resp.status_code, 200)
+        self.assertIn('task_form', update_resp.context)
+        self.assertIn('task_detail_form', update_resp.context)
+        self.assertTrue(update_resp.context['task_form'].errors)

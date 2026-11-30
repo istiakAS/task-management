@@ -289,13 +289,15 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['task_form'] = self.get_form()
+        context['task_form'] = kwargs.get('task_form') or self.get_form()
 
-        if hasattr(self.object, 'details') and self.object.details:
+        if 'task_detail_form' in kwargs:
+            context['task_detail_form'] = kwargs['task_detail_form']
+        elif hasattr(self.object, 'details') and self.object.details:
             context['task_detail_form'] = TaskDetailModelForm(instance=self.object.details)
         else:
             context['task_detail_form'] = TaskDetailModelForm()
-        return context 
+        return context
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
@@ -313,9 +315,7 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
             messages.success(request, "Task updated successfully!")
             return redirect('update-task', self.object.id)  # redirect to the same page after successful submission
 
-        context = self.get_context_data(object=self.object)
-        context['task_form'] = task_form
-        context['task_detail_form'] = task_detail_form
+        context = self.get_context_data(object=self.object, task_form=task_form, task_detail_form=task_detail_form)
         return render(request, self.template_name, context)
 
 
