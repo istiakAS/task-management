@@ -1,16 +1,17 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse
-from tasks.forms import TaskForm, TaskModelForm, TaskDetailModelForm
+from tasks.forms import TaskForm, TaskModelForm, TaskDetailModelForm, ProjectModelForm
 from .models import Task, Project
 from django.db.models import Count, Q
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test, login_required, permission_required
 from users.views import is_admin
 from django.views import View
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin, UserPassesTestMixin
 from django.views.generic.base import ContextMixin
-from django.views.generic import ListView, DetailView, UpdateView, TemplateView, DeleteView
+from django.views.generic import ListView, DetailView, UpdateView, TemplateView, DeleteView, CreateView
 from django.urls import reverse_lazy
 
 
@@ -32,6 +33,27 @@ class AuthenticatedRoleMixin(LoginRequiredMixin, UserPassesTestMixin):
         if not self.request.user.is_authenticated:
             return super().handle_no_permission()
         return redirect('no_permissions')
+
+
+def _get_task_counts(queryset):
+    return queryset.aggregate(
+        total=Count('id', distinct=True),
+        completed=Count('id', filter=Q(status='COMPLETED'), distinct=True),
+        in_progress=Count('id', filter=Q(status='IN_PROGRESS'), distinct=True),
+        pending=Count('id', filter=Q(status='PENDING'), distinct=True),
+    )
+
+
+def _filter_tasks_by_type(queryset, task_type):
+    status_map = {
+        'completed': 'COMPLETED',
+        'in_progress': 'IN_PROGRESS',
+        'pending': 'PENDING',
+    }
+    status = status_map.get(task_type)
+    if status:
+        return queryset.filter(status=status)
+    return queryset
 
 @user_passes_test(is_manager, login_url='no_permissions')
 def manager_dashboard(request):
@@ -69,7 +91,7 @@ def manager_dashboard(request):
 
 # class based view for manager dashboard
 
-class ManagerDashboardView(UserPassesTestMixin, ListView):
+class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
     model = Task
     template_name = "dashboard/manager-dashboard.html"
     context_object_name = "tasks"
@@ -77,43 +99,53 @@ class ManagerDashboardView(UserPassesTestMixin, ListView):
     def test_func(self):
         return is_manager(self.request.user)
 
-    def handle_no_permission(self):
-        from django.shortcuts import redirect
-        return redirect('no_permissions')
-
     def get_queryset(self):
         task_type = self.request.GET.get('type', 'all')
 
         queryset = (
             Task.objects
-            .select_related('details')
+            .select_related('details', 'project')
             .prefetch_related('assigned_to')
         )
+        return _filter_tasks_by_type(queryset, task_type)
 
-        if task_type == 'completed':
-            queryset = queryset.filter(status='COMPLETED')
-
-        elif task_type == 'in_progress':
-            queryset = queryset.filter(status='IN_PROGRESS')
-
-        elif task_type == 'pending':
-            queryset = queryset.filter(status='PENDING')
-
-        return queryset
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['counts'] = _get_task_counts(Task.objects.all())
+        return context
 
 @user_passes_test(is_employee)
 def employee_dashboard(request):
     return render(request, "dashboard/user-dashboard.html")
 
 
-class EmployeeDashboardView(UserPassesTestMixin, TemplateView):
+class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
+    model = Task
     template_name = "dashboard/user-dashboard.html"
+    context_object_name = "tasks"
 
     def test_func(self):
         return is_employee(self.request.user)
 
-    def handle_no_permission(self):
-        return redirect("no_permissions")
+    def _base_queryset(self):
+        return (
+            Task.objects
+            .filter(assigned_to=self.request.user)
+            .select_related('details', 'project')
+            .prefetch_related('assigned_to')
+            .distinct()
+        )
+
+    def get_queryset(self):
+        task_type = self.request.GET.get('type', 'all')
+        return _filter_tasks_by_type(self._base_queryset(), task_type)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        base_qs = self._base_queryset()
+        context['counts'] = _get_task_counts(base_qs)
+        context['todays_tasks'] = base_qs.filter(due_date=timezone.localdate())
+        return context
 
 @login_required
 @permission_required("tasks.add_task", login_url="no_permissions")
@@ -173,8 +205,11 @@ class CreateTask(ContextMixin, LoginRequiredMixin,PermissionRequiredMixin, View)
             task_detail.save()  # save the task detail
 
             messages.success(request, "Task created successfully!")
-            context = self.get_context_data(task_form=task_form, task_details_form=task_detail_form)
+            context = self.get_context_data()
             return render(request, self.template_name, context)
+
+        context = self.get_context_data(task_form=task_form, task_detail_form=task_detail_form)
+        return render(request, self.template_name, context)
 
 
 # variable list of decorators
@@ -328,7 +363,7 @@ def view_task(request):
     projects = Project.objects.annotate(num_task=Count('task')).order_by('num_task')  # get data from DB
 
     return render(request, "show_task.html", {"projects": projects})  # pass data to template
-view_project_decorators = [login_required, permission_required("projects.view_project", login_url="no_permissions")]
+view_project_decorators = [login_required, permission_required("tasks.view_project", login_url="no_permissions")]
 
 @method_decorator(view_project_decorators, name="dispatch")
 class ViewProject(ListView):
@@ -339,6 +374,39 @@ class ViewProject(ListView):
     def get_queryset(self):
         queryset = Project.objects.annotate(num_task=Count('task')).order_by('num_task')
         return queryset
+
+
+class ProjectListView(AuthenticatedRoleMixin, ListView):
+    model = Project
+    context_object_name = 'projects'
+    template_name = 'project_list.html'
+
+    def test_func(self):
+        user = self.request.user
+        return (
+            is_manager(user)
+            or is_admin(user)
+            or is_employee(user)
+            or user.has_perm('tasks.view_project')
+        )
+
+    def get_queryset(self):
+        return Project.objects.annotate(num_task=Count('task')).order_by('start_date', 'name')
+
+
+class CreateProjectView(AuthenticatedRoleMixin, CreateView):
+    model = Project
+    form_class = ProjectModelForm
+    template_name = 'project_form.html'
+    success_url = reverse_lazy('project-list')
+
+    def test_func(self):
+        user = self.request.user
+        return is_manager(user) or is_admin(user) or user.has_perm('tasks.add_project')
+
+    def form_valid(self, form):
+        messages.success(self.request, "Project created successfully!")
+        return super().form_valid(form)
 
 
 @login_required

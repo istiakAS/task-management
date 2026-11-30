@@ -60,7 +60,7 @@ class EditProfileView(LoginRequiredMixin, UpdateView):
     
 # Test for user
 def is_admin(user):
-    return user.groups.filter(name='Admin').exists()
+    return user.is_superuser or user.groups.filter(name='Admin').exists()
 
 
 def sign_up(request):
@@ -158,13 +158,18 @@ def admin_dashboard(request):
 
 # class based view for admin dashboard
 
-class AdminDashboardView(UserPassesTestMixin, ListView):
+class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     model = User
     template_name = "admin/dashboard.html"
     context_object_name = "users"
 
     def test_func(self):
         return is_admin(self.request.user)
+
+    def handle_no_permission(self):
+        if not self.request.user.is_authenticated:
+            return super().handle_no_permission()
+        return redirect('no_permissions')
 
     def get_queryset(self):
         users = User.objects.prefetch_related(

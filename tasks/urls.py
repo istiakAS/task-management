@@ -12,7 +12,8 @@ from tasks.views import (
     CreateTask,
     UpdateTask,
     ViewProject,
-    TaskDetail, ManagerDashboardView, EmployeeDashboardView, DeleteTaskView
+    TaskDetail, ManagerDashboardView, EmployeeDashboardView, DeleteTaskView,
+    ProjectListView, CreateProjectView
 )
 
 urlpatterns = [
@@ -23,6 +24,8 @@ urlpatterns = [
     path("create-task/", CreateTask.as_view(), name="create-task"),
     # path("view-task/", view_task, name="view-task"),
     path("view-task/", ViewProject.as_view(), name="view-task"),
+    path("projects/", ProjectListView.as_view(), name="project-list"),
+    path("projects/create/", CreateProjectView.as_view(), name="create-project"),
     # path('task/<int:task_id>/details/', task_details, name='task-details'),
     path('task/<int:task_id>/details/', TaskDetail.as_view(), name='task-details'),
     # path("update-task/<int:id>/", update_task, name="update-task"),

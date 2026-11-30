@@ -4,7 +4,7 @@
 <div class="w-[1450px] mx-auto">
       <div class="grid grid-cols-4 gap-4 my-8">
       <!-- total task -->
-    <a href="{% url 'manager-dashboard' %}">
+    <a href="?type=all">
       <div class="bg-white rounded-xl p-6 shadow-sm">
         <h3 class="text-sm font-medium text-gray-500 mb-4">TOTAL TASK</h3>
         <div class="flex justify-between items-start">
@@ -32,7 +32,7 @@
     </a>
 
       <!-- completed task -->
-    <a href="{% url 'manager-dashboard' %}?type=completed">
+    <a href="?type=completed">
       <div class="bg-white rounded-xl p-6 shadow-sm">
           <h3 class="text-sm font-medium text-gray-500 mb-4">COMPLETED TASK</h3>
           <div class="flex justify-between items-start">
@@ -50,7 +50,7 @@
     </a>
 
       <!-- task in progress -->
-    <a href="{% url 'manager-dashboard' %}?type=in_progress">
+    <a href="?type=in_progress">
       <div class="bg-white rounded-xl p-6 shadow-sm">
         <h3 class="text-sm font-medium text-gray-500 mb-4">TASK IN PROGRESS</h3>
         <div class="flex justify-between items-start">
@@ -68,7 +68,7 @@
     </a>
 
       <!-- pending task -->
-    <a href="{% url 'manager-dashboard' %}?type=pending">
+    <a href="?type=pending">
       <div class="bg-white rounded-xl p-6 shadow-sm">
         <h3 class="text-sm font-medium text-gray-500 mb-4">TODOS</h3>
         <div class="flex justify-between items-start">

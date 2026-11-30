@@ -1,10 +1,12 @@
 from datetime import date
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
+from tasks.forms import TaskModelForm
 from tasks.models import Project, Task, TaskDetails
 
 User = get_user_model()
@@ -122,6 +124,7 @@ class TaskSecurityAndSignalTests(TestCase):
         resp = self.client.post(
             reverse('update-task', args=[self.task.id]),
             {
+                'project': self.project.id,
                 'title': 'Updated Title',
                 'description': 'Updated desc',
                 'due_date_year': '2026',
@@ -139,3 +142,86 @@ class TaskSecurityAndSignalTests(TestCase):
         del_resp = self.client.post(reverse('delete-task', args=[self.task.id]))
         self.assertEqual(del_resp.status_code, 302)
         self.assertFalse(Task.objects.filter(pk=self.task.id).exists())
+
+    def test_manager_dashboard_passes_task_counts_and_filters(self):
+        Task.objects.create(
+            project=self.project,
+            title='Completed Task',
+            description='Done',
+            due_date=date(2026, 12, 31),
+            status='COMPLETED',
+        )
+        self.client.force_login(self.manager)
+        resp = self.client.get(reverse('manager-dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['counts']['total'], 2)
+        self.assertEqual(resp.context['counts']['completed'], 1)
+        self.assertEqual(resp.context['counts']['pending'], 1)
+        self.assertEqual(resp.context['counts']['in_progress'], 0)
+
+        filtered = self.client.get(reverse('manager-dashboard') + '?type=completed')
+        self.assertEqual(list(filtered.context['tasks'].values_list('title', flat=True)), ['Completed Task'])
+
+    def test_employee_dashboard_shows_only_assigned_tasks_and_counts(self):
+        today = timezone.localdate()
+        today_task = Task.objects.create(
+            project=self.project,
+            title='My Today Task',
+            description='Due today',
+            due_date=today,
+            status='COMPLETED',
+        )
+        today_task.assigned_to.add(self.assigned_emp)
+
+        other_task = Task.objects.create(
+            project=self.project,
+            title='Other User Task',
+            description='Not mine',
+            due_date=today,
+            status='PENDING',
+        )
+        other_task.assigned_to.add(self.other_emp)
+
+        self.client.force_login(self.assigned_emp)
+        resp = self.client.get(reverse('user-dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Build API')
+        self.assertContains(resp, 'My Today Task')
+        self.assertNotContains(resp, 'Other User Task')
+        self.assertEqual(resp.context['counts']['total'], 2)
+        self.assertEqual(resp.context['counts']['completed'], 1)
+        self.assertEqual(resp.context['counts']['pending'], 1)
+        self.assertEqual(list(resp.context['todays_tasks'].values_list('title', flat=True)), ['My Today Task'])
+
+    def test_view_project_checks_tasks_view_project_permission(self):
+        perm = Permission.objects.get(codename='view_project', content_type__app_label='tasks')
+        self.client.force_login(self.assigned_emp)
+        denied = self.client.get(reverse('view-task'))
+        self.assertEqual(denied.status_code, 302)
+        self.assertTrue(denied.url.startswith(reverse('no_permissions')))
+
+        self.assigned_emp.user_permissions.add(perm)
+        allowed = self.client.get(reverse('view-task'))
+        self.assertEqual(allowed.status_code, 200)
+        self.assertContains(allowed, 'Alpha Project')
+
+    def test_task_model_form_includes_project_and_project_crud_works(self):
+        self.assertIn('project', TaskModelForm().fields)
+
+        self.client.force_login(self.assigned_emp)
+        self.assertEqual(self.client.get(reverse('project-list')).status_code, 200)
+        self.assertRedirects(self.client.get(reverse('create-project')), reverse('no_permissions'))
+
+        self.client.force_login(self.manager)
+        create_resp = self.client.post(
+            reverse('create-project'),
+            {
+                'name': 'Beta Project',
+                'description': 'Second project',
+                'start_date_year': '2026',
+                'start_date_month': '6',
+                'start_date_day': '15',
+            },
+        )
+        self.assertRedirects(create_resp, reverse('project-list'))
+        self.assertTrue(Project.objects.filter(name='Beta Project').exists())
