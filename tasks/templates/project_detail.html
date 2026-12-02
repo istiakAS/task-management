@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} - Project Details{% endblock title %}
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+  <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+    <div>
+      <a href="{% url 'project-list' %}" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium">&larr; Back to Projects</a>
+      <h1 class="text-3xl font-bold text-[#F8FAFC] mt-2">{{ project.name }}</h1>
+      <p class="text-[#CBD5E1] mt-1 max-w-2xl">{{ project.description|default:"No description provided." }}</p>
+      <p class="text-xs text-[#94A3B8] mt-2">Start Date: {{ project.start_date }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2.5">
+      {% if can_create_task %}
+        <a href="{% url 'create-task' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">+ Add Task</a>
+      {% endif %}
+      {% if can_edit_project %}
+        <a href="{% url 'update-project' project.id %}" class="px-4 py-2 rounded-lg text-sm font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 transition">Edit Project</a>
+      {% endif %}
+      {% if can_delete_project %}
+        <a href="{% url 'delete-project' project.id %}" class="px-4 py-2 rounded-lg text-sm font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30 transition">Delete Project</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Project Bento Progress & Metrics -->
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-8">
+    <div class="glass-card rounded-xl p-5 lg:col-span-2">
+      <div class="flex items-center justify-between text-sm mb-2">
+        <span class="font-semibold text-[#F8FAFC]">Completion Progress</span>
+        <span class="font-bold text-cyan-300">{{ progress_pct }}%</span>
+      </div>
+      <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden mb-2">
+        <div style="width: {{ progress_pct }}%" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 rounded-full"></div>
+      </div>
+      <p class="text-xs text-[#94A3B8]">{{ counts.completed }} of {{ counts.total }} tasks completed</p>
+    </div>
+    <div class="glass-card rounded-xl p-5">
+      <div class="text-xs uppercase text-[#94A3B8] font-semibold">Pending</div>
+      <div class="text-2xl font-bold text-purple-300 mt-1">{{ counts.pending }}</div>
+    </div>
+    <div class="glass-card rounded-xl p-5">
+      <div class="text-xs uppercase text-[#94A3B8] font-semibold">In Progress</div>
+      <div class="text-2xl font-bold text-amber-300 mt-1">{{ counts.in_progress }}</div>
+    </div>
+    <div class="glass-card rounded-xl p-5">
+      <div class="text-xs uppercase text-[#94A3B8] font-semibold">Overdue</div>
+      <div class="text-2xl font-bold {% if counts.overdue %}text-rose-400{% else %}text-emerald-400{% endif %} mt-1">{{ counts.overdue }}</div>
+    </div>
+  </div>
+
+  <!-- Project Tasks Table -->
+  <div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl">
+    <div class="px-6 py-4 border-b border-white/10">
+      <h2 class="text-lg font-bold text-[#F8FAFC]">Project Tasks</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full">
+        <thead>
+          <tr class="text-left text-xs font-semibold uppercase tracking-wider text-[#94A3B8] bg-slate-950/50 border-b border-white/10">
+            <th class="px-6 py-3">Task</th>
+            <th class="px-6 py-3">Priority</th>
+            <th class="px-6 py-3">Status</th>
+            <th class="px-6 py-3">Due Date</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/10">
+          {% for task in tasks %}
+            <tr class="hover:bg-white/5 transition">
+              <td class="px-6 py-4">
+                <a href="{% url 'task-details' task.id %}" class="font-semibold text-[#F8FAFC] hover:text-cyan-400 transition">
+                  {{ task.title }}
+                </a>
+              </td>
+              <td class="px-6 py-4">
+                <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                  {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
+                </span>
+              </td>
+              <td class="px-6 py-4">
+                <span class="px-2.5 py-1 rounded-full text-xs font-semibold {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
+                  {{ task.status }}
+                </span>
+              </td>
+              <td class="px-6 py-4 text-sm text-[#94A3B8]">{{ task.due_date }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="px-6 py-6 text-center text-[#94A3B8]">No tasks linked to this project yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock content %}

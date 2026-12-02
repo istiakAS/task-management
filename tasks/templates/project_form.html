@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Create Project{% endblock title %}
+{% block title %}{% if project %}Update Project{% else %}Create Project{% endif %}{% endblock title %}
 {% block content %}
 <div class="flex-grow flex justify-center items-center py-10 px-4">
   <div class="glass-card cosmic-form shadow-2xl rounded-2xl p-8 w-full max-w-md">
     <h2 class="text-2xl font-bold text-center mb-6 text-[#F8FAFC]">
-      Create Project
+      {% if project %}Update Project{% else %}Create Project{% endif %}
     </h2>
 
     {% if messages %}
@@ -21,7 +21,7 @@
       {% csrf_token %}
       {{ form }}
       <button type="submit" class="btn-cosmic w-full py-2.5 mt-4 rounded-lg font-semibold">
-        Create Project
+        {% if project %}Update Project{% else %}Create Project{% endif %}
       </button>
     </form>
   </div>

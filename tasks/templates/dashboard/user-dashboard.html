@@ -1,21 +1,27 @@
 {% extends "dashboard/dashboard.html" %}
-{% block title %}User Dashboard{% endblock title %}
+{% block title %}My Workspace - Employee Dashboard{% endblock title %}
+{% block dashboard_heading %}My Focus &amp; Assigned Tasks{% endblock dashboard_heading %}
+{% block dashboard_subheading %}Track today's priorities, update your task progress, and stay ahead of deadlines.{% endblock dashboard_subheading %}
+{% block quick_actions %}
+  <a href="{% url 'project-list' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">Projects</a>
+  <a href="{% url 'profile' %}" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-800/80 border border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 transition">My Profile</a>
+{% endblock quick_actions %}
 {% block tasks %}
 
-<!-- Task Table -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-9">
-  <div class="glass-card p-6 rounded-xl shadow-xl">
-    <h2 class="text-xl font-bold text-[#F8FAFC] mb-4">Today's Tasks</h2>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-9">
+  <!-- Today's Focus -->
+  <div class="glass-card p-6 rounded-xl shadow-xl lg:col-span-1">
+    <h2 class="text-lg font-bold text-[#F8FAFC] mb-4">Due Today</h2>
     <ul class="divide-y divide-white/10">
       {% for task in todays_tasks %}
-        <li class="py-3 flex items-center justify-between">
-          <div class="flex items-center">
-            <span class="w-2 h-2 bg-cyan-400 rounded-full mr-3"></span>
-            <a href="{% url 'task-details' task.id %}" class="text-[#F8FAFC] hover:text-cyan-400 font-medium transition">
+        <li class="py-3 flex items-center justify-between gap-2">
+          <div class="flex items-center min-w-0">
+            <span class="w-2 h-2 bg-cyan-400 rounded-full mr-3 flex-shrink-0"></span>
+            <a href="{% url 'task-details' task.id %}" class="text-[#F8FAFC] hover:text-cyan-400 font-medium transition truncate">
               {{ task.title }}
             </a>
           </div>
-          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 whitespace-nowrap">
             {% if task.details %}{{ task.details.get_priority_display }}{% else %}{{ task.status }}{% endif %}
           </span>
         </li>
@@ -25,15 +31,19 @@
     </ul>
   </div>
 
-  <div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl">
-    <div class="p-6 border-b border-white/10">
-      <h2 class="text-xl font-bold text-[#F8FAFC]">All Assigned Tasks</h2>
+  <!-- All Assigned Tasks -->
+  <div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl lg:col-span-2">
+    <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+      <h2 class="text-lg font-bold text-[#F8FAFC]">All Assigned Tasks</h2>
+      {% if active_filter and active_filter != 'all' %}
+        <a href="?type=all" class="text-xs text-cyan-400 hover:text-cyan-300">Show All</a>
+      {% endif %}
     </div>
     <div class="overflow-x-auto">
       <table class="w-full">
         <thead>
           <tr class="text-left text-xs font-semibold uppercase tracking-wider text-[#94A3B8] bg-slate-950/50 border-b border-white/10">
-            <th class="px-4 py-3">TASK TITLE</th>
+            <th class="px-4 py-3">TASK</th>
             <th class="px-4 py-3">PRIORITY</th>
             <th class="px-4 py-3">TEAM</th>
             <th class="px-4 py-3">STATUS</th>
@@ -44,12 +54,10 @@
           {% for task in tasks %}
             <tr class="hover:bg-white/5 transition">
               <td class="px-4 py-3">
-                <div class="flex items-center">
-                  <span class="w-2 h-2 bg-cyan-400 rounded-full mr-2"></span>
-                  <a href="{% url 'task-details' task.id %}" class="text-[#F8FAFC] hover:text-cyan-400 font-medium transition">
-                    {{ task.title }}
-                  </a>
-                </div>
+                <a href="{% url 'task-details' task.id %}" class="text-[#F8FAFC] hover:text-cyan-400 font-medium transition block">
+                  {{ task.title }}
+                </a>
+                <span class="text-xs text-[#94A3B8]">{{ task.project.name }}</span>
               </td>
               <td class="px-4 py-3">
                 <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 px-2.5 py-1 rounded-full text-xs font-semibold">
@@ -65,8 +73,14 @@
                   {% endfor %}
                 </div>
               </td>
-              <td class="px-4 py-3 text-xs font-medium text-[#CBD5E1]">{{ task.status }}</td>
-              <td class="px-4 py-3 text-sm text-[#94A3B8]">{{ task.due_date }}</td>
+              <td class="px-4 py-3 text-xs font-semibold">
+                <span class="px-2.5 py-1 rounded-full {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
+                  {{ task.status }}
+                </span>
+              </td>
+              <td class="px-4 py-3 text-sm {% if task.due_date < today and task.status != 'COMPLETED' %}text-rose-300 font-semibold{% else %}text-[#94A3B8]{% endif %}">
+                {{ task.due_date }}
+              </td>
             </tr>
           {% empty %}
             <tr>

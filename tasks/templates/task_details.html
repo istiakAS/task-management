@@ -16,30 +16,39 @@
 
   <!-- Navigation Tabs & Status Form -->
   <div class="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-white/10">
-    <div class="px-4 py-2 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-lg flex items-center gap-2 font-medium">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-      </svg>
-      Task Detail
+    <div class="flex items-center gap-3">
+      <div class="px-4 py-2 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-lg flex items-center gap-2 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+        </svg>
+        Task Detail
+      </div>
+      {% if is_read_only_observer %}
+        <span class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+          Read-Only Stakeholder View
+        </span>
+      {% endif %}
     </div>
-    <form method="POST" class="flex flex-wrap items-center gap-3">
-      {% csrf_token %}
-      <select
-        name="task_status"
-        id="task_status"
-        class="px-4 py-2 bg-slate-900/80 border border-white/15 text-[#F8FAFC] rounded-lg focus:outline-none focus:border-cyan-400"
-      >
-        {% for value, label in status_choices %}
-          <option value="{{ value }}" class="bg-slate-900 text-[#F8FAFC]" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <button
-        class="btn-cosmic px-4 py-2 rounded-lg font-semibold"
-        type="submit"
-      >
-        Change Status
-      </button>
-    </form>
+    {% if can_change_status %}
+      <form method="POST" class="flex flex-wrap items-center gap-3">
+        {% csrf_token %}
+        <select
+          name="task_status"
+          id="task_status"
+          class="px-4 py-2 bg-slate-900/80 border border-white/15 text-[#F8FAFC] rounded-lg focus:outline-none focus:border-cyan-400"
+        >
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" class="bg-slate-900 text-[#F8FAFC]" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button
+          class="btn-cosmic px-4 py-2 rounded-lg font-semibold"
+          type="submit"
+        >
+          Change Status
+        </button>
+      </form>
+    {% endif %}
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -60,7 +69,10 @@
 
         <!-- Metadata -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-[#CBD5E1] mb-6 p-4 rounded-xl bg-slate-900/50 border border-white/10">
-          <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Project</span> {{ task.project.name }}</div>
+          <div>
+            <span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Project</span>
+            <a href="{% url 'project-detail' task.project.id %}" class="text-cyan-300 hover:text-cyan-200">{{ task.project.name }}</a>
+          </div>
           <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Due Date</span> {{ task.due_date }}</div>
           <div><span class="font-semibold text-[#94A3B8] block text-xs uppercase mb-1">Created</span> {{ task.created_at }}</div>
         </div>
@@ -85,20 +97,26 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <a href="{% url 'update-task' task.id %}" class="btn-cosmic px-5 py-2 font-semibold rounded-lg">
-            Edit Task
-          </a>
-          <form action="{% url 'delete-task' task.id %}" method="POST">
-            {% csrf_token %}
-            <button
-              class="px-5 py-2 font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30 rounded-lg hover:bg-rose-500/30 transition"
-              type="submit"
-            >
-              Delete Task
-            </button>
-          </form>
-        </div>
+        {% if can_edit_task or can_delete_task %}
+          <div class="flex flex-wrap items-center gap-3">
+            {% if can_edit_task %}
+              <a href="{% url 'update-task' task.id %}" class="btn-cosmic px-5 py-2 font-semibold rounded-lg">
+                Edit Task
+              </a>
+            {% endif %}
+            {% if can_delete_task %}
+              <form action="{% url 'delete-task' task.id %}" method="POST">
+                {% csrf_token %}
+                <button
+                  class="px-5 py-2 font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30 rounded-lg hover:bg-rose-500/30 transition"
+                  type="submit"
+                >
+                  Delete Task
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
       </div>
     </div>
 

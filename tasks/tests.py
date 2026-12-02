@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
@@ -195,12 +195,16 @@ class TaskSecurityAndSignalTests(TestCase):
 
     def test_view_project_checks_tasks_view_project_permission(self):
         perm = Permission.objects.get(codename='view_project', content_type__app_label='tasks')
-        self.client.force_login(self.assigned_emp)
+        plain_user = User.objects.create_user(
+            username='plain_user', password='Password123!', email='plain@example.com'
+        )
+        plain_user.groups.clear()
+        self.client.force_login(plain_user)
         denied = self.client.get(reverse('view-task'))
         self.assertEqual(denied.status_code, 302)
         self.assertTrue(denied.url.startswith(reverse('no_permissions')))
 
-        self.assigned_emp.user_permissions.add(perm)
+        plain_user.user_permissions.add(perm)
         allowed = self.client.get(reverse('view-task'))
         self.assertEqual(allowed.status_code, 200)
         self.assertContains(allowed, 'Alpha Project')
@@ -273,3 +277,85 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertEqual(detail_resp.status_code, 200)
         self.assertContains(detail_resp, 'glass-card')
         self.assertNotContains(detail_resp, 'bg-white ')
+
+    def test_bento_dashboard_overdue_and_project_progress_metrics(self):
+        yesterday = timezone.localdate() - timedelta(days=1)
+        Task.objects.create(
+            project=self.project,
+            title='Overdue Blocker',
+            description='Late task',
+            due_date=yesterday,
+            status='IN_PROGRESS',
+        )
+        Task.objects.create(
+            project=self.project,
+            title='Done Deliverable',
+            description='Shipped',
+            due_date=yesterday,
+            status='COMPLETED',
+        )
+        self.client.force_login(self.manager)
+        resp = self.client.get(reverse('manager-dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['counts']['overdue'], 1)
+        self.assertContains(resp, 'Status Breakdown')
+        self.assertContains(resp, 'Project Progress')
+        self.assertContains(resp, 'Recent Activity')
+
+        overdue_resp = self.client.get(reverse('manager-dashboard') + '?type=overdue')
+        self.assertEqual(list(overdue_resp.context['tasks'].values_list('title', flat=True)), ['Overdue Blocker'])
+
+    def test_full_project_crud_and_role_permissions(self):
+        team_lead_group, _ = Group.objects.get_or_create(name='Team Lead')
+        lead = User.objects.create_user(username='lead1', password='Password123!', email='lead@example.com')
+        lead.groups.set([team_lead_group])
+
+        observer_group, _ = Group.objects.get_or_create(name='Client / Observer')
+        observer = User.objects.create_user(username='client1', password='Password123!', email='client@example.com')
+        observer.groups.set([observer_group])
+
+        # Team Lead can view/update project and access manager-dashboard, but cannot delete project
+        self.client.force_login(lead)
+        self.assertRedirects(self.client.get(reverse('root-dashboard')), reverse('manager-dashboard'))
+        self.assertEqual(self.client.get(reverse('project-detail', args=[self.project.id])).status_code, 200)
+
+        update_resp = self.client.post(
+            reverse('update-project', args=[self.project.id]),
+            {
+                'name': 'Alpha Project v2',
+                'description': 'Updated scope',
+                'start_date_year': '2026',
+                'start_date_month': '1',
+                'start_date_day': '15',
+            },
+        )
+        self.assertRedirects(update_resp, reverse('project-list'))
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, 'Alpha Project v2')
+        self.assertRedirects(self.client.get(reverse('delete-project', args=[self.project.id])), reverse('no_permissions'))
+
+        # Client / Observer has read-only dashboard and cannot mutate task status or edit/delete projects
+        self.client.force_login(observer)
+        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('observer-dashboard'))
+        obs_dash = self.client.get(reverse('observer-dashboard'))
+        self.assertEqual(obs_dash.status_code, 200)
+        self.assertContains(obs_dash, 'Read-Only View')
+
+        task_detail = self.client.get(reverse('task-details', args=[self.task.id]))
+        self.assertEqual(task_detail.status_code, 200)
+        self.assertContains(task_detail, 'Read-Only Stakeholder View')
+        self.assertRedirects(
+            self.client.post(reverse('task-details', args=[self.task.id]), {'task_status': 'COMPLETED'}),
+            reverse('no_permissions'),
+        )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, 'PENDING')
+
+        # Manager can delete project via confirmation + POST
+        self.client.force_login(self.manager)
+        del_get = self.client.get(reverse('delete-project', args=[self.project.id]))
+        self.assertEqual(del_get.status_code, 200)
+        self.assertContains(del_get, 'Alpha Project v2')
+        del_post = self.client.post(reverse('delete-project', args=[self.project.id]))
+        self.assertRedirects(del_post, reverse('project-list'))
+        self.assertFalse(Project.objects.filter(pk=self.project.id).exists())

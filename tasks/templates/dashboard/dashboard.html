@@ -1,16 +1,32 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 my-8">
-    <!-- total task -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-6">
+  <!-- Bento Header & Quick Actions -->
+  <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-[#F8FAFC]">
+        {% block dashboard_heading %}Workspace Dashboard{% endblock dashboard_heading %}
+      </h1>
+      <p class="text-sm text-[#94A3B8] mt-1">
+        {% block dashboard_subheading %}Real-time task breakdown, project milestones, and team activity.{% endblock dashboard_subheading %}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      {% block quick_actions %}{% endblock quick_actions %}
+    </div>
+  </div>
+
+  <!-- Row 1: 4 Primary KPI Cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 my-6">
+    <!-- Total Tasks -->
     <a href="?type=all" class="block">
-      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-cyan-400/40 transition">
-        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-4">TOTAL TASK</h3>
+      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-cyan-400/40 transition {% if active_filter == 'all' %}border-cyan-400/50{% endif %}">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-3">TOTAL TASKS</h3>
         <div class="flex justify-between items-start">
           <div>
             <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.total }}</p>
-            <p class="text-[#94A3B8] text-sm">All tasks</p>
+            <p class="text-[#94A3B8] text-xs">{{ counts.overdue }} overdue</p>
           </div>
           <div class="bg-sky-500/20 text-sky-400 p-3 rounded-full border border-sky-400/20">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
@@ -21,14 +37,14 @@
       </div>
     </a>
 
-    <!-- completed task -->
+    <!-- Completed -->
     <a href="?type=completed" class="block">
-      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-emerald-400/40 transition">
-        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-4">COMPLETED TASK</h3>
+      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-emerald-400/40 transition {% if active_filter == 'completed' %}border-emerald-400/50{% endif %}">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-3">COMPLETED</h3>
         <div class="flex justify-between items-start">
           <div>
             <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.completed }}</p>
-            <p class="text-[#94A3B8] text-sm">Finished</p>
+            <p class="text-emerald-400 text-xs">{{ breakdown.completed_pct }}% completion rate</p>
           </div>
           <div class="bg-emerald-500/20 text-emerald-400 p-3 rounded-full border border-emerald-400/20">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
@@ -39,14 +55,14 @@
       </div>
     </a>
 
-    <!-- task in progress -->
+    <!-- In Progress -->
     <a href="?type=in_progress" class="block">
-      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-amber-400/40 transition">
-        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-4">TASK IN PROGRESS</h3>
+      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-amber-400/40 transition {% if active_filter == 'in_progress' %}border-amber-400/50{% endif %}">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-3">IN PROGRESS</h3>
         <div class="flex justify-between items-start">
           <div>
             <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.in_progress }}</p>
-            <p class="text-[#94A3B8] text-sm">Active work</p>
+            <p class="text-amber-300 text-xs">{{ breakdown.in_progress_pct }}% active</p>
           </div>
           <div class="bg-amber-500/20 text-amber-400 p-3 rounded-full border border-amber-400/20">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
@@ -57,23 +73,121 @@
       </div>
     </a>
 
-    <!-- pending task -->
+    <!-- Pending -->
     <a href="?type=pending" class="block">
-      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-purple-400/40 transition">
-        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-4">TODOS</h3>
+      <div class="glass-card rounded-xl p-6 shadow-lg hover:border-purple-400/40 transition {% if active_filter == 'pending' %}border-purple-400/50{% endif %}">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8] mb-3">PENDING</h3>
         <div class="flex justify-between items-start">
           <div>
             <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.pending }}</p>
-            <p class="text-[#94A3B8] text-sm">Pending queue</p>
+            <p class="text-purple-300 text-xs">{{ breakdown.pending_pct }}% queued</p>
           </div>
           <div class="bg-purple-500/20 text-purple-400 p-3 rounded-full border border-purple-400/20">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
         </div>
       </div>
     </a>
+  </div>
+
+  <!-- Row 2: Bento Visual Summaries (Status Breakdown + Overdue, Project Progress, Recent Activity) -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <!-- Bento Card 1: Status Breakdown & Overdue Alert -->
+    <div class="glass-card rounded-xl p-6 shadow-xl flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-semibold text-[#F8FAFC]">Status Breakdown</h2>
+          <a href="?type=overdue" class="px-2.5 py-1 rounded-full text-xs font-semibold {% if counts.overdue %}bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30{% else %}bg-emerald-500/20 text-emerald-300 border border-emerald-400/30{% endif %} transition">
+            {{ counts.overdue }} Overdue
+          </a>
+        </div>
+
+        <!-- Segmented Progress Bar -->
+        <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex mb-5">
+          {% if counts.total %}
+            <div style="width: {{ breakdown.completed_pct }}%" class="bg-emerald-400 h-full" title="Completed {{ breakdown.completed_pct }}%"></div>
+            <div style="width: {{ breakdown.in_progress_pct }}%" class="bg-amber-400 h-full" title="In Progress {{ breakdown.in_progress_pct }}%"></div>
+            <div style="width: {{ breakdown.pending_pct }}%" class="bg-purple-400 h-full" title="Pending {{ breakdown.pending_pct }}%"></div>
+          {% endif %}
+        </div>
+
+        <div class="space-y-2.5 text-sm">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Completed</span>
+            <span class="font-semibold text-[#F8FAFC]">{{ counts.completed }} ({{ breakdown.completed_pct }}%)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>In Progress</span>
+            <span class="font-semibold text-[#F8FAFC]">{{ counts.in_progress }} ({{ breakdown.in_progress_pct }}%)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>Pending</span>
+            <span class="font-semibold text-[#F8FAFC]">{{ counts.pending }} ({{ breakdown.pending_pct }}%)</span>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-white/10">
+            <span class="flex items-center gap-2 text-rose-300"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Overdue</span>
+            <a href="?type=overdue" class="font-semibold text-rose-300 hover:text-rose-200 transition">{{ counts.overdue }} ({{ breakdown.overdue_pct }}%)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bento Card 2: Project Progress Bars -->
+    <div class="glass-card rounded-xl p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Project Progress</h2>
+        <a href="{% url 'project-list' %}" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium transition">View All &rarr;</a>
+      </div>
+      <div class="space-y-4">
+        {% for project in project_progress %}
+          <div>
+            <div class="flex items-center justify-between text-sm mb-1.5">
+              <a href="{% url 'project-detail' project.id %}" class="font-medium text-[#F8FAFC] hover:text-cyan-400 transition truncate pr-2">
+                {{ project.name }}
+              </a>
+              <span class="text-xs text-[#94A3B8] whitespace-nowrap">
+                {{ project.completed_tasks }}/{{ project.total_tasks }} ({{ project.progress_pct }}%)
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                style="width: {{ project.progress_pct }}%"
+                class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-500"
+              ></div>
+            </div>
+          </div>
+        {% empty %}
+          <p class="text-sm text-[#94A3B8]">No projects with tasks yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Bento Card 3: Recent Activity Feed -->
+    <div class="glass-card rounded-xl p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-[#F8FAFC]">Recent Activity</h2>
+        <span class="text-xs text-[#94A3B8]">Latest updates</span>
+      </div>
+      <div class="divide-y divide-white/10">
+        {% for item in recent_activity %}
+          <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <a href="{% url 'task-details' item.id %}" class="block text-sm font-medium text-[#F8FAFC] hover:text-cyan-400 truncate transition">
+                {{ item.title }}
+              </a>
+              <span class="text-xs text-[#94A3B8]">{{ item.project.name }} &bull; {{ item.update_at|timesince }} ago</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap {% if item.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif item.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
+              {{ item.status }}
+            </span>
+          </div>
+        {% empty %}
+          <p class="text-sm text-[#94A3B8]">No recent activity recorded.</p>
+        {% endfor %}
+      </div>
+    </div>
   </div>
 
   {% if messages %}

@@ -1,10 +1,12 @@
 from datetime import date, datetime
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from users.roles import ROLE_DEFINITIONS, sync_roles_and_permissions
 from users.templatetags.custom_filters import humanized_date
 from users.views import is_admin
 
@@ -134,3 +136,32 @@ class ProfileSecurityTests(TestCase):
         self.assertEqual(signup_resp.status_code, 200)
         self.assertContains(signup_resp, 'glass-card')
         self.assertNotContains(signup_resp, 'bg-white ')
+
+    def test_five_roles_synced_and_landing_page_redesigned(self):
+        sync_roles_and_permissions()
+        for role_def in ROLE_DEFINITIONS:
+            self.assertTrue(Group.objects.filter(name=role_def['name']).exists())
+
+        team_lead_group = Group.objects.get(name='Team Lead')
+        self.assertTrue(team_lead_group.permissions.filter(codename='change_task').exists())
+        self.assertFalse(team_lead_group.permissions.filter(codename='delete_project').exists())
+
+        observer_group = Group.objects.get(name='Client / Observer')
+        self.assertTrue(observer_group.permissions.filter(codename='view_project').exists())
+        self.assertFalse(observer_group.permissions.filter(codename='change_task').exists())
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertContains(home_resp, 'Live Workflow Preview')
+        self.assertContains(home_resp, 'Team Lead')
+        self.assertContains(home_resp, 'Client / Observer')
+        self.assertNotContains(home_resp, 'href="#"')
+
+    def test_admin_function_views_require_login(self):
+        for url in [
+            reverse('assign-role', args=[self.user.id]),
+            reverse('create-group'),
+            reverse('group_list'),
+        ]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn('/users/sign_in/', resp.url)

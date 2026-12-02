@@ -12,12 +12,16 @@
         <a href="{% url 'project-list' %}" class="text-slate-200 hover:text-cyan-400 transition font-medium">
           Projects
         </a>
-        <a href="{% url 'group_list' %}" class="text-slate-200 hover:text-purple-400 transition font-medium">
-          Groups
-        </a>
-        <a href="{% url 'create-task' %}" class="btn-cosmic px-4 py-1.5 rounded-lg text-sm font-semibold">
-          Create Task
-        </a>
+        {% if request.user.is_superuser or perms.auth.view_group %}
+          <a href="{% url 'group_list' %}" class="text-slate-200 hover:text-purple-400 transition font-medium">
+            Groups
+          </a>
+        {% endif %}
+        {% if request.user.is_superuser or perms.tasks.add_task %}
+          <a href="{% url 'create-task' %}" class="btn-cosmic px-4 py-1.5 rounded-lg text-sm font-semibold">
+            Create Task
+          </a>
+        {% endif %}
       </div>
       <div class="flex items-center">
         <div class="relative">
@@ -40,6 +44,12 @@
               class="block px-4 py-2 text-sm text-slate-200 hover:bg-white/10 hover:text-cyan-300 transition"
             >
               Dashboard
+            </a>
+            <a
+              href="{% url 'project-list' %}"
+              class="block px-4 py-2 text-sm text-slate-200 hover:bg-white/10 hover:text-cyan-300 transition"
+            >
+              Projects
             </a>
             <a
               href="{% url 'profile' %}"
@@ -88,12 +98,16 @@
       <a href="{% url 'project-list' %}" class="block py-2 text-slate-200 hover:text-cyan-400 transition">
         Projects
       </a>
-      <a href="{% url 'group_list' %}" class="block py-2 text-slate-200 hover:text-purple-400 transition">
-        Groups
-      </a>
-      <a href="{% url 'create-task' %}" class="block py-2 text-cyan-300 hover:text-cyan-200 font-medium transition">
-        Create Task
-      </a>
+      {% if request.user.is_superuser or perms.auth.view_group %}
+        <a href="{% url 'group_list' %}" class="block py-2 text-slate-200 hover:text-purple-400 transition">
+          Groups
+        </a>
+      {% endif %}
+      {% if request.user.is_superuser or perms.tasks.add_task %}
+        <a href="{% url 'create-task' %}" class="block py-2 text-cyan-300 hover:text-cyan-200 font-medium transition">
+          Create Task
+        </a>
+      {% endif %}
     </div>
   </nav>
 </header>

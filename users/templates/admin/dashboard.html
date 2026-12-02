@@ -3,14 +3,44 @@
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
   <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-    <h1 class="text-2xl font-bold text-[#F8FAFC]">Admin Panel</h1>
-    <div class="flex flex-wrap gap-3">
-      <a href="{% url 'admin-dashboard' %}" class="px-4 py-2 rounded-lg bg-slate-800/80 border border-white/10 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 text-sm font-medium transition">Users</a>
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-[#F8FAFC]">Admin Command Center</h1>
+      <p class="text-sm text-[#94A3B8] mt-1">Manage organization roles, permissions, and operational metrics.</p>
+    </div>
+    <div class="flex flex-wrap gap-2.5">
+      <a href="{% url 'manager-dashboard' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">Operations Bento</a>
       <a href="{% url 'group_list' %}" class="px-4 py-2 rounded-lg bg-slate-800/80 border border-white/10 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 text-sm font-medium transition">Groups</a>
-      <a href="{% url 'create-group' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">Create Group</a>
+      <a href="{% url 'create-group' %}" class="px-4 py-2 rounded-lg bg-slate-800/80 border border-white/10 text-slate-200 hover:border-purple-400/50 hover:text-purple-300 text-sm font-medium transition">+ Create Group</a>
       <a href="{% url 'project-list' %}" class="px-4 py-2 rounded-lg bg-slate-800/80 border border-white/10 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 text-sm font-medium transition">Projects</a>
     </div>
   </div>
+
+  <!-- Admin Bento Summary Cards -->
+  {% if admin_stats %}
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+      <div class="glass-card rounded-xl p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1">Users</div>
+        <div class="text-2xl font-bold text-[#F8FAFC]">{{ admin_stats.total_users }}</div>
+      </div>
+      <div class="glass-card rounded-xl p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1">Role Groups</div>
+        <div class="text-2xl font-bold text-indigo-300">{{ admin_stats.total_groups }}</div>
+      </div>
+      <div class="glass-card rounded-xl p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1">Projects</div>
+        <div class="text-2xl font-bold text-cyan-300">{{ admin_stats.total_projects }}</div>
+      </div>
+      <div class="glass-card rounded-xl p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1">Total Tasks</div>
+        <div class="text-2xl font-bold text-[#F8FAFC]">{{ admin_stats.total_tasks }}</div>
+      </div>
+      <div class="glass-card rounded-xl p-5 col-span-2 sm:col-span-1">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1">Overdue</div>
+        <div class="text-2xl font-bold {% if admin_stats.overdue_tasks %}text-rose-400{% else %}text-emerald-400{% endif %}">{{ admin_stats.overdue_tasks }}</div>
+      </div>
+    </div>
+  {% endif %}
+
   {% include "admin/user_list.html" %}
 </div>
 {% endblock content %}

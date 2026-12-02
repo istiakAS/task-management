@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect, HttpResponse
+from django.shortcuts import render, redirect, HttpResponse, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import  Group
 from django.contrib.auth import authenticate, login, logout
@@ -171,6 +171,20 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
             return super().handle_no_permission()
         return redirect('no_permissions')
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from tasks.models import Project, Task
+        from django.utils import timezone
+        today = timezone.localdate()
+        context['admin_stats'] = {
+            'total_users': User.objects.count(),
+            'total_groups': Group.objects.count(),
+            'total_projects': Project.objects.count(),
+            'total_tasks': Task.objects.count(),
+            'overdue_tasks': Task.objects.filter(due_date__lt=today).exclude(status='COMPLETED').count(),
+        }
+        return context
+
     def get_queryset(self):
         users = User.objects.prefetch_related(
             Prefetch(
@@ -188,9 +202,10 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
 
         return users
 
+@login_required
 @user_passes_test(is_admin, login_url='no_permissions')
 def assign_role(request, user_id):
-    user = User.objects.get(id=user_id)
+    user = get_object_or_404(User, id=user_id)
     form = AssignRoleForm()
 
     if request.method == 'POST':
@@ -203,6 +218,7 @@ def assign_role(request, user_id):
             return redirect('admin-dashboard')
     return render(request, 'admin/assign_role.html', {'form': form, 'user': user})
 
+@login_required
 @user_passes_test(is_admin, login_url='no_permissions')
 def create_group(request):
     form = CreateGroupForm()
@@ -215,6 +231,7 @@ def create_group(request):
             return redirect('create-group')
     return render(request, 'admin/create_group.html', {'form': form})
 
+@login_required
 @user_passes_test(is_admin, login_url='no_permissions')
 def group_list(request):
     groups = Group.objects.prefetch_related('permissions').all()
