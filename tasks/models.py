@@ -1,6 +1,18 @@
+import os
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.utils import timezone
+
+
+ALLOWED_ASSET_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx', 'zip']
+MAX_ASSET_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def validate_task_asset_size(file_obj):
+    if file_obj and getattr(file_obj, 'size', 0) > MAX_ASSET_FILE_SIZE_BYTES:
+        raise ValidationError("Asset file size must not exceed 5 MB.")
 
 
 def format_duration(seconds):
@@ -75,14 +87,25 @@ class TaskDetails(models.Model):
         (LOW, 'Low'),
     )
     task = models.OneToOneField(Task, on_delete=models.CASCADE, related_name='details')
-    asset = models.ImageField(
+    asset = models.FileField(
         upload_to='tasks_asset',
         blank=True,
         null=True,
         default="tasks_asset/default.jpg",
+        validators=[
+            FileExtensionValidator(allowed_extensions=ALLOWED_ASSET_EXTENSIONS),
+            validate_task_asset_size,
+        ],
     )
     priority = models.CharField(max_length=1, choices=PRIORITY_OPTIONS, default=LOW)
     notes = models.TextField(blank=True, null=True)
+
+    @property
+    def is_image_asset(self):
+        if not self.asset or not self.asset.name:
+            return False
+        ext = os.path.splitext(self.asset.name)[1].lower()
+        return ext in {'.png', '.jpg', '.jpeg'}
 
     def __str__(self):
         return f"Details for Task: {self.task.title}"

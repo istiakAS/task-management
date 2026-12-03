@@ -2,6 +2,8 @@ from django import forms
 import re
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import  Group, Permission
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from tasks.forms import StyledFormMixin
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordForm
 from users.models import CustomUser
@@ -45,6 +47,11 @@ class CustomRegistrationForm(StyledFormMixin, forms.ModelForm):
 
         if not re.search(r'[!@#$%^&*(),.?":{}|<>]', password1):
             errors.append("Password must include at least one special character")
+
+        try:
+            validate_password(password1)
+        except DjangoValidationError as exc:
+            errors.extend(exc.messages)
 
         if errors:
             raise forms.ValidationError(errors)

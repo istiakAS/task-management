@@ -3,6 +3,7 @@ from collections import Counter
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -10,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from tasks.forms import TaskModelForm
+from tasks.forms import TaskDetailModelForm, TaskModelForm
 from tasks.models import Project, Task, TaskDetails, SubTask, TaskActivityLog
 from users.roles import is_admin, is_employee, is_manager
 
@@ -668,3 +669,73 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertContains(detail_resp, '1/1 Subtasks - 100%')
         self.assertContains(detail_resp, 'ACTIVITY &amp; AUDIT HISTORY')
         self.assertContains(detail_resp, 'Verify database index')
+
+    def test_idor_prevention_and_secure_asset_upload_validation(self):
+        sub = SubTask.objects.create(task=self.task, title='Protected Step')
+
+        # Unassigned employee blocked from timer, subtasks, update, and delete endpoints
+        self.client.force_login(self.other_emp)
+        self.assertEqual(self.client.get(reverse('task-details', args=[self.task.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('toggle-task-timer', args=[self.task.id])).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse('add-subtask', args=[self.task.id]), {'title': 'Hack'}).status_code,
+            403,
+        )
+        self.assertEqual(self.client.post(reverse('toggle-subtask', args=[sub.id])).status_code, 403)
+
+        # Out-of-scope manager blocked from other manager's project & tasks
+        other_manager = User.objects.create_user(
+            username='other_mgr_sec', password='Password123!', email='othermgr@example.com'
+        )
+        other_manager.groups.add(self.manager_group)
+        private_proj = Project.objects.create(
+            name='Private Project', start_date=date(2026, 1, 1), manager=self.manager
+        )
+        private_task = Task.objects.create(
+            project=private_proj,
+            title='Private Task',
+            description='Scoped',
+            due_date=date(2026, 12, 31),
+        )
+        private_sub = SubTask.objects.create(task=private_task, title='Private Subtask')
+
+        self.client.force_login(other_manager)
+        self.assertEqual(self.client.get(reverse('project-detail', args=[private_proj.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('update-project', args=[private_proj.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('delete-project', args=[private_proj.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('update-task', args=[private_task.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('delete-task', args=[private_task.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('toggle-task-timer', args=[private_task.id])).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse('add-subtask', args=[private_task.id]), {'title': 'Intrude'}).status_code,
+            403,
+        )
+        self.assertEqual(self.client.post(reverse('toggle-subtask', args=[private_sub.id])).status_code, 403)
+
+        # Asset upload validation: reject unsafe extension & oversized (>5MB) file
+        bad_ext = SimpleUploadedFile('malware.exe', b'MZ...', content_type='application/octet-stream')
+        bad_form = TaskDetailModelForm(
+            data={'priority': TaskDetails.LOW, 'notes': 'bad'},
+            files={'asset': bad_ext},
+        )
+        self.assertFalse(bad_form.is_valid())
+        self.assertIn('asset', bad_form.errors)
+
+        oversized = SimpleUploadedFile(
+            'huge.pdf',
+            b'%PDF-' + (b'0' * (5 * 1024 * 1024 + 10)),
+            content_type='application/pdf',
+        )
+        big_form = TaskDetailModelForm(
+            data={'priority': TaskDetails.LOW, 'notes': 'too big'},
+            files={'asset': oversized},
+        )
+        self.assertFalse(big_form.is_valid())
+        self.assertIn('asset', big_form.errors)
+
+        valid_pdf = SimpleUploadedFile('spec.pdf', b'%PDF-1.4\n%ok', content_type='application/pdf')
+        ok_form = TaskDetailModelForm(
+            data={'priority': TaskDetails.HIGH, 'notes': 'valid spec'},
+            files={'asset': valid_pdf},
+        )
+        self.assertTrue(ok_form.is_valid())

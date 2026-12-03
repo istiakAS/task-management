@@ -1,8 +1,11 @@
+import math
+import time
 from functools import wraps
 from django.shortcuts import render, redirect, HttpResponse, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import  Group
 from django.contrib.auth import authenticate, login, logout
+from django.utils.http import url_has_allowed_host_and_scheme
 from users.forms import CustomRegistrationForm, AssignRoleForm, CreateGroupForm, CustomPasswordChangeForm, CustomPasswordResetForm, CustomPasswordResetConfirmForm, EditProfileForm
 from users.roles import is_admin as role_is_admin
 from django.contrib import messages
@@ -99,45 +102,117 @@ def sign_up(request):
     return render(request, 'registration/register.html', {'form':form})
 
 
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 300  # 5 minutes
+
+
+def _get_login_lockout_remaining(request):
+    lockout_until = request.session.get('login_lockout_until')
+    if not lockout_until:
+        return 0
+    remaining = int(lockout_until - time.time())
+    if remaining <= 0:
+        request.session.pop('login_lockout_until', None)
+        request.session.pop('login_failed_attempts', None)
+        return 0
+    return remaining
+
+
+def _record_failed_login_attempt(request):
+    attempts = int(request.session.get('login_failed_attempts', 0)) + 1
+    request.session['login_failed_attempts'] = attempts
+    if attempts >= MAX_LOGIN_ATTEMPTS:
+        request.session['login_lockout_until'] = time.time() + LOGIN_LOCKOUT_SECONDS
+        return LOGIN_LOCKOUT_SECONDS
+    return 0
+
+
+def _clear_login_rate_limit(request):
+    request.session.pop('login_failed_attempts', None)
+    request.session.pop('login_lockout_until', None)
+
+
+def _format_lockout_message(remaining_seconds):
+    minutes = max(1, math.ceil(remaining_seconds / 60))
+    return (
+        f"Too many consecutive failed login attempts. "
+        f"Please wait {minutes} minute(s) before trying again."
+    )
+
+
+def _render_lockout_response(request, template_name, form, remaining_seconds, extra_context=None):
+    msg = _format_lockout_message(remaining_seconds)
+    messages.error(request, msg)
+    if not hasattr(form, 'cleaned_data'):
+        form.cleaned_data = {}
+    form.add_error(None, msg)
+    context = extra_context if extra_context is not None else {'form': form}
+    return render(request, template_name, context, status=429)
+
+
 def sign_in(request):
-    form = LoginForm()
-
+    remaining = _get_login_lockout_remaining(request)
     if request.method == 'POST':
-        form = LoginForm(request, data=request.POST)
+        if remaining > 0:
+            return _render_lockout_response(request, 'registration/login.html', LoginForm(request), remaining)
 
+        form = LoginForm(request, data=request.POST)
         if form.is_valid():
+            _clear_login_rate_limit(request)
             user = form.get_user()
             login(request, user)
             return redirect('home')
+
+        lockout = _record_failed_login_attempt(request)
+        if lockout > 0:
+            return _render_lockout_response(request, 'registration/login.html', form, lockout)
+    else:
+        form = LoginForm()
+
     return render(request, 'registration/login.html', {'form': form})
 
-# def sign_in(request):
-#     form = LoginForm()
-
-#     if request.method == 'POST':
-#         form = LoginForm(request, data=request.POST)
-
-#         if form.is_valid():
-#             user = form.get_user()
-#             login(request, user)
-
-#             if user.groups.filter(name='Admin').exists():
-#                 return redirect('dashboard')
-
-#             elif user.groups.filter(name='Manager').exists():
-#                 return redirect('manager-dashboard')
-
-#             else:
-#                 return redirect('user-dashboard')
-
-#     return render(request, 'registration/login.html', {'form': form})
 
 class CustomLoginView(LoginView):
     form_class = LoginForm
 
+    def post(self, request, *args, **kwargs):
+        remaining = _get_login_lockout_remaining(request)
+        if remaining > 0:
+            form = self.get_form_class()(request)
+            return _render_lockout_response(
+                request,
+                self.template_name,
+                form,
+                remaining,
+                extra_context=self.get_context_data(form=form),
+            )
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        _clear_login_rate_limit(self.request)
+        return super().form_valid(form)
+
+    def form_invalid(self, form):
+        lockout = _record_failed_login_attempt(self.request)
+        if lockout > 0:
+            return _render_lockout_response(
+                self.request,
+                self.template_name,
+                form,
+                lockout,
+                extra_context=self.get_context_data(form=form),
+            )
+        return super().form_invalid(form)
+
     def get_success_url(self):
-        next_url = self.request.GET.get('next')
-        return next_url if next_url else super().get_success_url()
+        next_url = self.request.GET.get('next') or self.request.POST.get('next')
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={self.request.get_host()},
+            require_https=self.request.is_secure(),
+        ):
+            return next_url
+        return super().get_success_url()
 
 class ChangePassword(PasswordChangeView):
     template_name = 'accounts/password_change.html'

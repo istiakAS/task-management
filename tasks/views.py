@@ -494,8 +494,15 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
 @login_required
 @permission_required("tasks.delete_task", login_url="no_permissions")
 def delete_task(request, id):
+    if not can_delete_tasks(request.user):
+        return render(
+            request,
+            'no_permission.html',
+            {'denied_reason': 'Only Admins and Managers can delete tasks.'},
+            status=403,
+        )
     if request.method == 'POST':
-        task = get_object_or_404(Task, id=id)
+        task = get_object_or_404(_get_accessible_tasks(request.user), id=id)
         task.delete()
         messages.success(request, "Task deleted successfully!")
         return redirect('manager-dashboard')

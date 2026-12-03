@@ -295,11 +295,23 @@
         <h2 class="text-lg font-bold text-[#F8FAFC] mb-3">ASSETS</h2>
         <div class="space-y-4">
           {% if task.details and task.details.asset %}
-            <img
-              src="{{ task.details.asset.url }}"
-              alt="{{ task.title }} Asset"
-              class="w-full rounded-lg border border-white/10"
-            />
+            {% if task.details.is_image_asset %}
+              <img
+                src="{{ task.details.asset.url }}"
+                alt="{{ task.title }} Asset"
+                class="w-full rounded-lg border border-white/10"
+              />
+            {% else %}
+              <a
+                href="{{ task.details.asset.url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="flex items-center justify-between p-3 rounded-lg bg-slate-900/70 border border-white/15 text-sm text-cyan-300 hover:border-cyan-400/50 transition"
+              >
+                <span class="truncate">{{ task.details.asset.name }}</span>
+                <span class="text-xs font-semibold ml-3">Download &rarr;</span>
+              </a>
+            {% endif %}
           {% else %}
             <p class="text-[#94A3B8] text-sm">No asset uploaded.</p>
           {% endif %}

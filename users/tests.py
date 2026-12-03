@@ -198,3 +198,47 @@ class ProfileSecurityTests(TestCase):
         filtered = self.client.get(reverse('admin-dashboard') + '?type=completed')
         self.assertContains(filtered, 'Admin Done Task')
         self.assertNotContains(filtered, 'Admin Pending Task')
+
+    def test_login_rate_limiting_open_redirect_and_security_headers(self):
+        from django.conf import settings
+
+        # Security hardening settings
+        self.assertTrue(settings.SECURE_BROWSER_XSS_FILTER)
+        self.assertEqual(settings.X_FRAME_OPTIONS, 'DENY')
+        self.assertTrue(settings.SECURE_CONTENT_TYPE_NOSNIFF)
+        self.assertNotIn('debug_toolbar', settings.INSTALLED_APPS)
+        self.assertNotIn('debug_toolbar.middleware.DebugToolbarMiddleware', settings.MIDDLEWARE)
+        self.assertTrue(settings.CSRF_COOKIE_SECURE)
+        self.assertTrue(settings.SESSION_COOKIE_SECURE)
+
+        # Open redirect protection on ?next=
+        ok_login = self.client.post(
+            reverse('sign_in') + '?next=https://evil.example.com/phish',
+            {'username': 'alice', 'password': 'Password123!'},
+        )
+        self.assertEqual(ok_login.status_code, 302)
+        self.assertFalse(ok_login.url.startswith('https://evil.example.com'))
+        self.client.logout()
+
+        # Brute-force rate limiting: 5 consecutive failed logins trigger 429 lockout
+        login_url = reverse('sign_in')
+        for attempt in range(4):
+            resp = self.client.post(login_url, {'username': 'alice', 'password': 'WrongPassword!'})
+            self.assertEqual(resp.status_code, 200)
+
+        fifth_resp = self.client.post(login_url, {'username': 'alice', 'password': 'WrongPassword!'})
+        self.assertEqual(fifth_resp.status_code, 429)
+        self.assertContains(fifth_resp, 'Too many consecutive failed login attempts', status_code=429)
+
+        # Blocked even with valid password during active lockout
+        blocked_valid = self.client.post(login_url, {'username': 'alice', 'password': 'Password123!'})
+        self.assertEqual(blocked_valid.status_code, 429)
+
+        # After lockout expires, valid login succeeds and clears counter
+        session = self.client.session
+        session['login_lockout_until'] = 1
+        session.save()
+        unblocked = self.client.post(login_url, {'username': 'alice', 'password': 'Password123!'})
+        self.assertEqual(unblocked.status_code, 302)
+        self.assertEqual(unblocked.headers.get('X-Frame-Options'), 'DENY')
+        self.assertEqual(unblocked.headers.get('X-Content-Type-Options'), 'nosniff')

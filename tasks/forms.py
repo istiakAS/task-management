@@ -1,7 +1,15 @@
+import os
 from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from tasks.models import Task, TaskDetails, TaskComment, Project
+from tasks.models import (
+    ALLOWED_ASSET_EXTENSIONS,
+    MAX_ASSET_FILE_SIZE_BYTES,
+    Task,
+    TaskDetails,
+    TaskComment,
+    Project,
+)
 from tasks.services import get_workload_annotated_users
 from users.roles import is_admin, is_manager, is_team_lead
 
@@ -125,6 +133,23 @@ class TaskDetailModelForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = TaskDetails
         fields = ['priority', 'notes', 'asset']
+
+    def clean_asset(self):
+        asset = self.cleaned_data.get('asset')
+        if not asset:
+            return asset
+
+        ext = os.path.splitext(getattr(asset, 'name', ''))[1].lstrip('.').lower()
+        if ext and ext not in ALLOWED_ASSET_EXTENSIONS:
+            allowed = ", ".join(f".{item}" for item in ALLOWED_ASSET_EXTENSIONS)
+            raise forms.ValidationError(
+                f"Unsupported file type '.{ext}'. Allowed formats: {allowed}."
+            )
+
+        if getattr(asset, 'size', 0) > MAX_ASSET_FILE_SIZE_BYTES:
+            raise forms.ValidationError("File size must not exceed 5 MB.")
+
+        return asset
 
 
 class TaskCommentForm(StyledFormMixin, forms.ModelForm):
