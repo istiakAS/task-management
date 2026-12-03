@@ -200,16 +200,27 @@ class ProfileSecurityTests(TestCase):
         self.assertNotContains(filtered, 'Admin Pending Task')
 
     def test_login_rate_limiting_open_redirect_and_security_headers(self):
+        from decouple import config
         from django.conf import settings
 
-        # Security hardening settings
+        # Security hardening & Render static/DB settings
+        env_debug = config('DEBUG', default=False, cast=bool)
         self.assertTrue(settings.SECURE_BROWSER_XSS_FILTER)
         self.assertEqual(settings.X_FRAME_OPTIONS, 'DENY')
         self.assertTrue(settings.SECURE_CONTENT_TYPE_NOSNIFF)
-        self.assertNotIn('debug_toolbar', settings.INSTALLED_APPS)
-        self.assertNotIn('debug_toolbar.middleware.DebugToolbarMiddleware', settings.MIDDLEWARE)
-        self.assertTrue(settings.CSRF_COOKIE_SECURE)
-        self.assertTrue(settings.SESSION_COOKIE_SECURE)
+        self.assertEqual('debug_toolbar' in settings.INSTALLED_APPS, env_debug)
+        self.assertEqual(
+            'debug_toolbar.middleware.DebugToolbarMiddleware' in settings.MIDDLEWARE,
+            env_debug,
+        )
+        self.assertEqual(settings.CSRF_COOKIE_SECURE, not env_debug)
+        self.assertEqual(settings.SESSION_COOKIE_SECURE, not env_debug)
+        self.assertIn('whitenoise.middleware.WhiteNoiseMiddleware', settings.MIDDLEWARE)
+        self.assertEqual(
+            settings.STORAGES['staticfiles']['BACKEND'],
+            'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        )
+        self.assertEqual(settings.DATABASES['default']['ENGINE'], 'django.db.backends.postgresql')
 
         # Open redirect protection on ?next=
         ok_login = self.client.post(
@@ -242,3 +253,29 @@ class ProfileSecurityTests(TestCase):
         self.assertEqual(unblocked.status_code, 302)
         self.assertEqual(unblocked.headers.get('X-Frame-Options'), 'DENY')
         self.assertEqual(unblocked.headers.get('X-Content-Type-Options'), 'nosniff')
+
+    def test_one_click_demo_login_buttons_and_role_redirects(self):
+        login_page = self.client.get(reverse('sign_in'))
+        self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, 'Demo Admin')
+        self.assertContains(login_page, 'Demo Manager')
+        self.assertContains(login_page, 'Demo Employee')
+
+        # GET should not authenticate; redirects to sign_in
+        get_demo = self.client.get(reverse('demo-login', args=['admin']))
+        self.assertEqual(get_demo.status_code, 302)
+
+        for role, expected_dash in [
+            ('admin', 'admin-dashboard'),
+            ('manager', 'manager-dashboard'),
+            ('employee', 'user-dashboard'),
+        ]:
+            resp = self.client.post(reverse('demo-login', args=[role]))
+            self.assertRedirects(resp, reverse('dashboard'), fetch_redirect_response=False)
+            dash_redirect = self.client.get(reverse('dashboard'))
+            self.assertRedirects(dash_redirect, reverse(expected_dash), fetch_redirect_response=False)
+            self.client.logout()
+
+        # Invalid demo role does not log user in
+        bad_resp = self.client.post(reverse('demo-login', args=['superhacker']))
+        self.assertRedirects(bad_resp, reverse('sign_in'))

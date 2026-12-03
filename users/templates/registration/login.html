@@ -33,6 +33,41 @@
     <p class="mt-4 text-center text-sm text-[#94A3B8]">
       <a href="{% url 'password_reset' %}" class="text-cyan-400 hover:text-cyan-300 transition">Forgot Password?</a>
     </p>
+
+    <div class="mt-6 pt-5 border-t border-white/10">
+      <p class="text-xs font-semibold uppercase tracking-wider text-center text-[#94A3B8] mb-3">
+        Quick Demo Access (1-Click)
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <form method="POST" action="{% url 'demo-login' 'admin' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-purple-500/20 text-purple-200 border border-purple-400/35 hover:bg-purple-500/30 transition cursor-pointer"
+          >
+            Demo Admin
+          </button>
+        </form>
+        <form method="POST" action="{% url 'demo-login' 'manager' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-sky-500/20 text-cyan-200 border border-sky-400/35 hover:bg-sky-500/30 transition cursor-pointer"
+          >
+            Demo Manager
+          </button>
+        </form>
+        <form method="POST" action="{% url 'demo-login' 'employee' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer"
+          >
+            Demo Employee
+          </button>
+        </form>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock content %}

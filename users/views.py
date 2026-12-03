@@ -214,6 +214,93 @@ class CustomLoginView(LoginView):
             return next_url
         return super().get_success_url()
 
+
+DEMO_ROLE_CONFIG = {
+    'admin': {
+        'username': 'demo_admin',
+        'first_name': 'Demo',
+        'last_name': 'Admin',
+        'group_name': 'Admin',
+        'is_staff': True,
+        'is_superuser': True,
+    },
+    'manager': {
+        'username': 'demo_manager',
+        'first_name': 'Demo',
+        'last_name': 'Manager',
+        'group_name': 'Manager',
+        'is_staff': False,
+        'is_superuser': False,
+    },
+    'employee': {
+        'username': 'demo_employee',
+        'first_name': 'Demo',
+        'last_name': 'Employee',
+        'group_name': 'Employee',
+        'is_staff': False,
+        'is_superuser': False,
+    },
+}
+
+
+def demo_login(request, role):
+    if request.method != 'POST':
+        return redirect('sign_in')
+
+    config = DEMO_ROLE_CONFIG.get((role or '').lower())
+    if not config:
+        messages.error(request, 'Invalid demo role requested.')
+        return redirect('sign_in')
+
+    user, created = User.objects.get_or_create(
+        username=config['username'],
+        defaults={
+            'first_name': config['first_name'],
+            'last_name': config['last_name'],
+            'email': '',
+            'is_active': True,
+            'is_staff': config['is_staff'],
+            'is_superuser': config['is_superuser'],
+        },
+    )
+    if created:
+        user.set_unusable_password()
+        user.save(update_fields=['password'])
+    else:
+        changed_fields = []
+        if not user.is_active:
+            user.is_active = True
+            changed_fields.append('is_active')
+        for field in ('is_staff', 'is_superuser'):
+            if getattr(user, field) != config[field]:
+                setattr(user, field, config[field])
+                changed_fields.append(field)
+        if changed_fields:
+            user.save(update_fields=changed_fields)
+
+    role_group, _ = Group.objects.get_or_create(name=config['group_name'])
+    user.groups.set([role_group])
+
+    from django.core.management import call_command
+    from tasks.models import Project, Task
+
+    if not Project.objects.exists():
+        call_command('seed_demo_data')
+
+    if config['group_name'] == 'Manager':
+        Project.objects.filter(manager__isnull=True).update(manager=user)
+        first_project = Project.objects.first()
+        if first_project and not first_project.members.filter(pk=user.pk).exists():
+            first_project.members.add(user)
+    elif config['group_name'] == 'Employee' and not Task.objects.filter(assigned_to=user).exists():
+        for task in Task.objects.order_by('id')[:3]:
+            task.assigned_to.add(user)
+
+    _clear_login_rate_limit(request)
+    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    messages.success(request, f"Signed in as {config['first_name']} {config['last_name']}!")
+    return redirect('dashboard')
+
 class ChangePassword(PasswordChangeView):
     template_name = 'accounts/password_change.html'
     form_class = CustomPasswordChangeForm
