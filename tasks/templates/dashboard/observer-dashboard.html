@@ -8,12 +8,20 @@
 {% endblock quick_actions %}
 {% block tasks %}
 
-<div class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl mb-9">
-  <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-    <h2 class="text-lg font-bold text-[#F8FAFC]">Project Deliverables &amp; Milestones</h2>
-    {% if active_filter and active_filter != 'all' %}
-      <a href="?type=all" class="text-xs text-cyan-400 hover:text-cyan-300">Show All</a>
-    {% endif %}
+<div id="tasks-table" class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl mb-9">
+  <div class="px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 id="tasks-table-heading" data-default-heading="Project Deliverables & Milestones" class="text-lg font-bold text-[#F8FAFC]">
+        Project Deliverables &amp; Milestones
+      </h2>
+      <span id="tasks-active-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-cyan-300 border border-sky-400/30 {% if not active_filter or active_filter == 'all' %}hidden{% endif %}">
+        Filter: {{ active_filter|upper }}
+      </span>
+      <a id="tasks-clear-filter" href="?type=all" class="px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800/80 border border-white/15 text-cyan-300 hover:border-cyan-400/50 transition {% if not active_filter or active_filter == 'all' %}hidden{% endif %}">
+        Clear Filter / Show All
+      </a>
+    </div>
+    <span id="tasks-visible-count" class="text-xs text-[#94A3B8]">Showing {{ tasks|length }} task(s)</span>
   </div>
   <div class="overflow-x-auto">
     <table class="w-full">
@@ -28,7 +36,12 @@
       </thead>
       <tbody class="divide-y divide-white/10">
         {% for task in tasks %}
-          <tr class="hover:bg-white/5 transition">
+          <tr
+            data-task-row
+            data-status="{{ task.status }}"
+            data-overdue="{% if task.due_date < today and task.status != 'COMPLETED' %}true{% else %}false{% endif %}"
+            class="hover:bg-white/5 transition"
+          >
             <td class="px-6 py-4">
               <a href="{% url 'task-details' task.id %}" class="font-semibold text-[#F8FAFC] hover:text-cyan-400 transition">
                 {{ task.title }}
@@ -51,11 +64,12 @@
               {{ task.due_date }}
             </td>
           </tr>
-        {% empty %}
-          <tr>
-            <td colspan="5" class="px-6 py-6 text-center text-[#94A3B8]">No project milestones available.</td>
-          </tr>
         {% endfor %}
+        <tr id="tasks-empty-state" class="{% if tasks %}hidden{% endif %}">
+          <td colspan="5" class="px-6 py-6 text-center text-[#94A3B8]">
+            No tasks found with status: <span id="tasks-empty-status" class="font-semibold text-[#F8FAFC]">{{ active_filter|default:'All'|title }}</span>
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>

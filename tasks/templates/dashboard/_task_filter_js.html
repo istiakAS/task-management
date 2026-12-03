@@ -1,0 +1,159 @@
+<script>
+  (function () {
+    const initialFilter = "{{ active_filter|default:'all'|escapejs }}";
+    const cards = document.querySelectorAll("[data-filter-card]");
+    const triggers = document.querySelectorAll("[data-filter-trigger]");
+    const rows = document.querySelectorAll("[data-task-row]");
+    const tableContainer = document.getElementById("tasks-table");
+    const headingEl = document.getElementById("tasks-table-heading");
+    const clearBtn = document.getElementById("tasks-clear-filter");
+    const activePill = document.getElementById("tasks-active-pill");
+    const countEl = document.getElementById("tasks-visible-count");
+    const emptyStateEl = document.getElementById("tasks-empty-state");
+    const emptyStatusEl = document.getElementById("tasks-empty-status");
+
+    if (!tableContainer || (!cards.length && !triggers.length)) return;
+
+    const defaultHeading = headingEl ? headingEl.dataset.defaultHeading || headingEl.textContent.trim() : "Tasks";
+
+    const filterMeta = {
+      all: {
+        heading: defaultHeading,
+        label: "All",
+        ringClasses: ["ring-2", "ring-cyan-400", "border-cyan-400", "shadow-[0_0_24px_rgba(34,211,238,0.28)]", "-translate-y-0.5"],
+      },
+      completed: {
+        heading: "Completed Tasks",
+        label: "Completed",
+        ringClasses: ["ring-2", "ring-emerald-400", "border-emerald-400", "shadow-[0_0_24px_rgba(52,211,153,0.28)]", "-translate-y-0.5"],
+      },
+      in_progress: {
+        heading: "In Progress Tasks",
+        label: "In Progress",
+        ringClasses: ["ring-2", "ring-amber-400", "border-amber-400", "shadow-[0_0_24px_rgba(251,191,36,0.28)]", "-translate-y-0.5"],
+      },
+      pending: {
+        heading: "Pending Tasks",
+        label: "Pending",
+        ringClasses: ["ring-2", "ring-purple-400", "border-purple-400", "shadow-[0_0_24px_rgba(192,132,252,0.28)]", "-translate-y-0.5"],
+      },
+      overdue: {
+        heading: "Overdue Tasks",
+        label: "Overdue",
+        ringClasses: ["ring-2", "ring-rose-400", "border-rose-400", "shadow-[0_0_24px_rgba(251,113,133,0.28)]", "-translate-y-0.5"],
+      },
+    };
+
+    const allRingClasses = [
+      "ring-2", "ring-cyan-400", "ring-emerald-400", "ring-amber-400", "ring-purple-400", "ring-rose-400",
+      "border-cyan-400", "border-emerald-400", "border-amber-400", "border-purple-400", "border-rose-400",
+      "border-cyan-400/50", "border-emerald-400/50", "border-amber-400/50", "border-purple-400/50",
+      "shadow-[0_0_24px_rgba(34,211,238,0.28)]", "shadow-[0_0_24px_rgba(52,211,153,0.28)]",
+      "shadow-[0_0_24px_rgba(251,191,36,0.28)]", "shadow-[0_0_24px_rgba(192,132,252,0.28)]",
+      "shadow-[0_0_24px_rgba(251,113,133,0.28)]", "-translate-y-0.5"
+    ];
+
+    function matchesFilter(row, filter) {
+      if (filter === "all") return true;
+      if (filter === "completed") return row.dataset.status === "COMPLETED";
+      if (filter === "in_progress") return row.dataset.status === "IN_PROGRESS";
+      if (filter === "pending") return row.dataset.status === "PENDING";
+      if (filter === "overdue") return row.dataset.overdue === "true";
+      return true;
+    }
+
+    function applyFilter(filter, shouldScroll) {
+      const meta = filterMeta[filter] || filterMeta.all;
+
+      // Update KPI card active states
+      cards.forEach((card) => {
+        const cardFilter = card.dataset.filterCard;
+        const box = card.querySelector("[data-card-box]") || card;
+        const dot = card.querySelector("[data-active-dot]");
+        box.classList.remove(...allRingClasses);
+        if (cardFilter === filter) {
+          box.classList.add(...meta.ringClasses);
+          if (dot) dot.classList.remove("hidden");
+        } else if (dot) {
+          dot.classList.add("hidden");
+        }
+      });
+
+      // Update Status Breakdown trigger highlights
+      triggers.forEach((trigger) => {
+        if (trigger.dataset.filterTrigger === filter) {
+          trigger.classList.add("bg-white/10", "ring-1", "ring-white/20");
+        } else {
+          trigger.classList.remove("bg-white/10", "ring-1", "ring-white/20");
+        }
+      });
+
+      // Filter rows
+      let visibleCount = 0;
+      rows.forEach((row) => {
+        if (matchesFilter(row, filter)) {
+          row.classList.remove("hidden");
+          visibleCount += 1;
+        } else {
+          row.classList.add("hidden");
+        }
+      });
+
+      // Update heading, counter, clear badge, and empty state
+      if (headingEl) headingEl.textContent = meta.heading;
+      if (countEl) countEl.textContent = "Showing " + visibleCount + " task(s)";
+
+      if (clearBtn) {
+        if (filter === "all") {
+          clearBtn.classList.add("hidden");
+        } else {
+          clearBtn.classList.remove("hidden");
+        }
+      }
+      if (activePill) {
+        if (filter === "all") {
+          activePill.classList.add("hidden");
+        } else {
+          activePill.textContent = "Filter: " + meta.label;
+          activePill.classList.remove("hidden");
+        }
+      }
+
+      if (emptyStateEl) {
+        if (visibleCount === 0) {
+          if (emptyStatusEl) emptyStatusEl.textContent = meta.label;
+          emptyStateEl.classList.remove("hidden");
+        } else {
+          emptyStateEl.classList.add("hidden");
+        }
+      }
+
+      if (shouldScroll) {
+        tableContainer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    function handleFilterClick(e, filter) {
+      // If initial page only loaded a server-filtered subset, let full navigation fetch all rows
+      if (initialFilter !== "all") return;
+      e.preventDefault();
+      applyFilter(filter, true);
+    }
+
+    cards.forEach((card) => {
+      card.addEventListener("click", (e) => handleFilterClick(e, card.dataset.filterCard));
+    });
+    triggers.forEach((trigger) => {
+      trigger.addEventListener("click", (e) => handleFilterClick(e, trigger.dataset.filterTrigger));
+    });
+    if (clearBtn) {
+      clearBtn.addEventListener("click", (e) => handleFilterClick(e, "all"));
+    }
+
+    // Initialize heading/empty state cleanly on load
+    if (initialFilter !== "all" && headingEl) {
+      const meta = filterMeta[initialFilter];
+      if (meta) headingEl.textContent = meta.heading;
+    }
+  })();
+</script>

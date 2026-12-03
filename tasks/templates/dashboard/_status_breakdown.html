@@ -1,0 +1,39 @@
+<!-- Status Breakdown & Overdue Alert -->
+<div class="glass-card rounded-xl p-6 shadow-xl flex flex-col justify-between">
+  <div>
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-base font-semibold text-[#F8FAFC]">Status Breakdown</h2>
+      <a href="?type=overdue" data-filter-trigger="overdue" class="cursor-pointer px-2.5 py-1 rounded-full text-xs font-semibold {% if counts.overdue %}bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30{% else %}bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30{% endif %} transition">
+        {{ counts.overdue }} Overdue
+      </a>
+    </div>
+
+    <!-- Segmented Progress Bar -->
+    <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex mb-5">
+      {% if counts.total %}
+        <div style="width: {{ breakdown.completed_pct }}%" class="bg-emerald-400 h-full" title="Completed {{ breakdown.completed_pct }}%"></div>
+        <div style="width: {{ breakdown.in_progress_pct }}%" class="bg-amber-400 h-full" title="In Progress {{ breakdown.in_progress_pct }}%"></div>
+        <div style="width: {{ breakdown.pending_pct }}%" class="bg-purple-400 h-full" title="Pending {{ breakdown.pending_pct }}%"></div>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1.5 text-sm">
+      <a href="?type=completed" data-filter-trigger="completed" class="cursor-pointer flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition {% if active_filter == 'completed' %}bg-white/10 ring-1 ring-white/20{% endif %}">
+        <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Completed</span>
+        <span class="font-semibold text-[#F8FAFC]">{{ counts.completed }} ({{ breakdown.completed_pct }}%)</span>
+      </a>
+      <a href="?type=in_progress" data-filter-trigger="in_progress" class="cursor-pointer flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition {% if active_filter == 'in_progress' %}bg-white/10 ring-1 ring-white/20{% endif %}">
+        <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>In Progress</span>
+        <span class="font-semibold text-[#F8FAFC]">{{ counts.in_progress }} ({{ breakdown.in_progress_pct }}%)</span>
+      </a>
+      <a href="?type=pending" data-filter-trigger="pending" class="cursor-pointer flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition {% if active_filter == 'pending' %}bg-white/10 ring-1 ring-white/20{% endif %}">
+        <span class="flex items-center gap-2 text-[#CBD5E1]"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>Pending</span>
+        <span class="font-semibold text-[#F8FAFC]">{{ counts.pending }} ({{ breakdown.pending_pct }}%)</span>
+      </a>
+      <a href="?type=overdue" data-filter-trigger="overdue" class="cursor-pointer flex items-center justify-between px-2.5 py-1.5 mt-1 border-t border-white/10 rounded-lg hover:bg-white/10 transition {% if active_filter == 'overdue' %}bg-white/10 ring-1 ring-white/20{% endif %}">
+        <span class="flex items-center gap-2 text-rose-300"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Overdue</span>
+        <span class="font-semibold text-rose-300">{{ counts.overdue }} ({{ breakdown.overdue_pct }}%)</span>
+      </a>
+    </div>
+  </div>
+</div>

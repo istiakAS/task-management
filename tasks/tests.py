@@ -392,3 +392,24 @@ class TaskSecurityAndSignalTests(TestCase):
         del_post = self.client.post(reverse('delete-project', args=[self.project.id]))
         self.assertRedirects(del_post, reverse('project-list'))
         self.assertFalse(Project.objects.filter(pk=self.project.id).exists())
+
+    def test_interactive_kpi_cards_and_filter_controls_on_dashboards(self):
+        for user, url in [
+            (self.manager, reverse('manager-dashboard')),
+            (self.assigned_emp, reverse('user-dashboard')),
+        ]:
+            self.client.force_login(user)
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'data-filter-card="all"')
+            self.assertContains(resp, 'data-filter-card="completed"')
+            self.assertContains(resp, 'data-filter-card="in_progress"')
+            self.assertContains(resp, 'data-filter-card="pending"')
+            self.assertContains(resp, 'data-filter-trigger="overdue"')
+            self.assertContains(resp, 'cursor-pointer')
+            self.assertContains(resp, 'ring-2 ring-cyan-400')
+            self.assertContains(resp, 'id="tasks-table"')
+            self.assertContains(resp, 'id="tasks-clear-filter"')
+            self.assertContains(resp, 'id="tasks-empty-state"')
+            self.assertContains(resp, 'data-task-row')
+            self.assertContains(resp, 'data-status="PENDING"')

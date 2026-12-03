@@ -1,0 +1,86 @@
+<!-- Row 1: 4 Interactive Primary KPI Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 my-6">
+  <!-- Total Tasks -->
+  <a href="?type=all" data-filter-card="all" class="block group cursor-pointer focus:outline-none">
+    <div data-card-box class="glass-card rounded-xl p-6 shadow-lg transition-all duration-200 cursor-pointer group-hover:-translate-y-1 group-hover:border-cyan-400/60 group-hover:shadow-[0_12px_30px_rgba(34,211,238,0.18)] {% if active_filter|default:'all' == 'all' %}ring-2 ring-cyan-400 border-cyan-400 shadow-[0_0_24px_rgba(34,211,238,0.28)] -translate-y-0.5{% endif %}">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8]">TOTAL TASKS</h3>
+        <span data-active-dot class="w-2 h-2 rounded-full bg-cyan-400 {% if active_filter|default:'all' != 'all' %}hidden{% endif %}"></span>
+      </div>
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.total }}</p>
+          <p class="text-[#94A3B8] text-xs">{{ counts.overdue }} overdue</p>
+        </div>
+        <div class="bg-sky-500/20 text-sky-400 p-3 rounded-full border border-sky-400/20">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </a>
+
+  <!-- Completed -->
+  <a href="?type=completed" data-filter-card="completed" class="block group cursor-pointer focus:outline-none">
+    <div data-card-box class="glass-card rounded-xl p-6 shadow-lg transition-all duration-200 cursor-pointer group-hover:-translate-y-1 group-hover:border-emerald-400/60 group-hover:shadow-[0_12px_30px_rgba(52,211,153,0.18)] {% if active_filter == 'completed' %}ring-2 ring-emerald-400 border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.28)] -translate-y-0.5{% endif %}">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8]">COMPLETED</h3>
+        <span data-active-dot class="w-2 h-2 rounded-full bg-emerald-400 {% if active_filter != 'completed' %}hidden{% endif %}"></span>
+      </div>
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.completed }}</p>
+          <p class="text-emerald-400 text-xs">{{ breakdown.completed_pct }}% completion rate</p>
+        </div>
+        <div class="bg-emerald-500/20 text-emerald-400 p-3 rounded-full border border-emerald-400/20">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </a>
+
+  <!-- In Progress -->
+  <a href="?type=in_progress" data-filter-card="in_progress" class="block group cursor-pointer focus:outline-none">
+    <div data-card-box class="glass-card rounded-xl p-6 shadow-lg transition-all duration-200 cursor-pointer group-hover:-translate-y-1 group-hover:border-amber-400/60 group-hover:shadow-[0_12px_30px_rgba(251,191,36,0.18)] {% if active_filter == 'in_progress' %}ring-2 ring-amber-400 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.28)] -translate-y-0.5{% endif %}">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8]">IN PROGRESS</h3>
+        <span data-active-dot class="w-2 h-2 rounded-full bg-amber-400 {% if active_filter != 'in_progress' %}hidden{% endif %}"></span>
+      </div>
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.in_progress }}</p>
+          <p class="text-amber-300 text-xs">{{ breakdown.in_progress_pct }}% active</p>
+        </div>
+        <div class="bg-amber-500/20 text-amber-400 p-3 rounded-full border border-amber-400/20">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </a>
+
+  <!-- Pending -->
+  <a href="?type=pending" data-filter-card="pending" class="block group cursor-pointer focus:outline-none">
+    <div data-card-box class="glass-card rounded-xl p-6 shadow-lg transition-all duration-200 cursor-pointer group-hover:-translate-y-1 group-hover:border-purple-400/60 group-hover:shadow-[0_12px_30px_rgba(192,132,252,0.18)] {% if active_filter == 'pending' %}ring-2 ring-purple-400 border-purple-400 shadow-[0_0_24px_rgba(192,132,252,0.28)] -translate-y-0.5{% endif %}">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xs font-semibold tracking-wider text-[#94A3B8]">PENDING</h3>
+        <span data-active-dot class="w-2 h-2 rounded-full bg-purple-400 {% if active_filter != 'pending' %}hidden{% endif %}"></span>
+      </div>
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="text-3xl font-semibold text-[#F8FAFC] mb-1">{{ counts.pending }}</p>
+          <p class="text-purple-300 text-xs">{{ breakdown.pending_pct }}% queued</p>
+        </div>
+        <div class="bg-purple-500/20 text-purple-400 p-3 rounded-full border border-purple-400/20">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </a>
+</div>

@@ -197,14 +197,23 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         from tasks.models import Project, Task
+        from tasks.views import _get_task_counts, _get_status_breakdown, _filter_tasks_by_type
         from django.utils import timezone
         today = timezone.localdate()
+        all_tasks = Task.objects.select_related('details', 'project').prefetch_related('assigned_to').order_by('due_date', '-update_at')
+        task_type = self.request.GET.get('type', 'all')
+        counts = _get_task_counts(Task.objects.all())
+        context['counts'] = counts
+        context['breakdown'] = _get_status_breakdown(counts)
+        context['tasks'] = _filter_tasks_by_type(all_tasks, task_type)
+        context['active_filter'] = task_type
+        context['today'] = today
         context['admin_stats'] = {
             'total_users': User.objects.count(),
             'total_groups': Group.objects.count(),
             'total_projects': Project.objects.count(),
-            'total_tasks': Task.objects.count(),
-            'overdue_tasks': Task.objects.filter(due_date__lt=today).exclude(status='COMPLETED').count(),
+            'total_tasks': counts['total'],
+            'overdue_tasks': counts['overdue'],
         }
         return context
 

@@ -173,3 +173,28 @@ class ProfileSecurityTests(TestCase):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 302)
             self.assertIn('/users/sign_in/', resp.url)
+
+    def test_admin_dashboard_has_interactive_kpi_cards_and_task_filtering(self):
+        from datetime import date
+        from tasks.models import Project, Task
+
+        superuser = User.objects.create_superuser(
+            username='admin_kpi', password='Password123!', email='adminkpi@example.com'
+        )
+        project = Project.objects.create(name='Admin Proj', start_date=date(2026, 1, 1))
+        Task.objects.create(project=project, title='Admin Done Task', description='Done', due_date=date(2026, 12, 31), status='COMPLETED')
+        Task.objects.create(project=project, title='Admin Pending Task', description='Pending', due_date=date(2026, 12, 31), status='PENDING')
+
+        self.client.force_login(superuser)
+        resp = self.client.get(reverse('admin-dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'data-filter-card="all"')
+        self.assertContains(resp, 'data-filter-card="completed"')
+        self.assertContains(resp, 'data-filter-trigger="overdue"')
+        self.assertContains(resp, 'id="tasks-table"')
+        self.assertContains(resp, 'Admin Done Task')
+        self.assertContains(resp, 'Admin Pending Task')
+
+        filtered = self.client.get(reverse('admin-dashboard') + '?type=completed')
+        self.assertContains(filtered, 'Admin Done Task')
+        self.assertNotContains(filtered, 'Admin Pending Task')
