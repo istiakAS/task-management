@@ -17,7 +17,7 @@
       </div>
     {% endif %}
 
-    <form method="POST" enctype="multipart/form-data">
+    <form method="POST" enctype="multipart/form-data" class="space-y-4">
       {% csrf_token %}
       {{ task_form }}
       {{ task_detail_form }}
@@ -27,4 +27,187 @@
     </form>
   </div>
 </div>
+
+<script>
+  (function () {
+    const selectEl = document.querySelector('select[name="assigned_to"]');
+    if (!selectEl) return;
+
+    // Hide native multi-select while keeping it natively synced for form submission
+    selectEl.classList.add("hidden");
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "relative";
+    selectEl.parentNode.insertBefore(wrapper, selectEl);
+    wrapper.appendChild(selectEl);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.id = "assigned-to-dropdown-trigger";
+    trigger.className =
+      "w-full p-3 rounded-lg bg-slate-900/80 border border-white/15 text-slate-100 shadow-sm focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 flex items-center justify-between gap-2 text-left transition";
+    wrapper.appendChild(trigger);
+
+    const chipsContainer = document.createElement("div");
+    chipsContainer.className = "flex flex-wrap items-center gap-1.5 flex-1 min-w-0";
+    trigger.appendChild(chipsContainer);
+
+    const chevron = document.createElement("span");
+    chevron.className = "text-slate-400 flex-shrink-0 transition-transform duration-200";
+    chevron.innerHTML =
+      '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>';
+    trigger.appendChild(chevron);
+
+    const panel = document.createElement("div");
+    panel.id = "assigned-to-dropdown-panel";
+    panel.className =
+      "hidden absolute left-0 right-0 mt-2 bg-slate-900/95 backdrop-blur-md border border-white/15 rounded-xl shadow-2xl z-50 overflow-hidden";
+    wrapper.appendChild(panel);
+
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "p-2.5 border-b border-white/10";
+    const searchInput = document.createElement("input");
+    searchInput.type = "text";
+    searchInput.placeholder = "Search assignees...";
+    searchInput.className =
+      "w-full px-3 py-2 text-sm rounded-lg bg-slate-950/80 border border-white/15 text-slate-100 placeholder-slate-400 focus:outline-none focus:border-cyan-400";
+    searchWrap.appendChild(searchInput);
+    panel.appendChild(searchWrap);
+
+    const listEl = document.createElement("div");
+    listEl.className = "max-h-52 overflow-y-auto divide-y divide-white/5 p-1.5";
+    panel.appendChild(listEl);
+
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "hidden px-3 py-4 text-center text-xs text-slate-400";
+    emptyMsg.textContent = "No matching users found.";
+    panel.appendChild(emptyMsg);
+
+    function renderChips() {
+      chipsContainer.innerHTML = "";
+      const selectedOptions = Array.from(selectEl.options).filter((opt) => opt.selected);
+      if (selectedOptions.length === 0) {
+        const placeholder = document.createElement("span");
+        placeholder.className = "text-slate-400 text-sm";
+        placeholder.textContent = "Select assignees...";
+        chipsContainer.appendChild(placeholder);
+        return;
+      }
+
+      selectedOptions.forEach((opt) => {
+        const chip = document.createElement("span");
+        chip.className =
+          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-500/20 text-cyan-200 border border-sky-400/30";
+
+        const textSpan = document.createElement("span");
+        textSpan.textContent = opt.text;
+        chip.appendChild(textSpan);
+
+        const removeBtn = document.createElement("span");
+        removeBtn.role = "button";
+        removeBtn.tabIndex = 0;
+        removeBtn.className = "hover:text-rose-300 cursor-pointer font-bold leading-none";
+        removeBtn.textContent = "×";
+        removeBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          opt.selected = false;
+          renderChips();
+          renderOptions(searchInput.value);
+        });
+        chip.appendChild(removeBtn);
+
+        chipsContainer.appendChild(chip);
+      });
+    }
+
+    function renderOptions(query) {
+      listEl.innerHTML = "";
+      const needle = (query || "").trim().toLowerCase();
+      let visible = 0;
+
+      Array.from(selectEl.options).forEach((opt) => {
+        if (needle && !opt.text.toLowerCase().includes(needle)) {
+          return;
+        }
+        visible += 1;
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className =
+          "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-left transition " +
+          (opt.selected
+            ? "bg-sky-500/20 text-cyan-200"
+            : "text-slate-200 hover:bg-white/10");
+
+        const left = document.createElement("span");
+        left.className = "flex items-center gap-2.5";
+        const avatar = document.createElement("span");
+        avatar.className =
+          "w-6 h-6 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[11px] font-semibold text-white";
+        avatar.textContent = opt.text.slice(0, 1).toUpperCase();
+        const name = document.createElement("span");
+        name.textContent = opt.text;
+        left.appendChild(avatar);
+        left.appendChild(name);
+        item.appendChild(left);
+
+        if (opt.selected) {
+          const check = document.createElement("span");
+          check.className = "text-cyan-400 font-bold text-xs";
+          check.textContent = "✓";
+          item.appendChild(check);
+        }
+
+        item.addEventListener("click", function () {
+          opt.selected = !opt.selected;
+          renderChips();
+          renderOptions(searchInput.value);
+        });
+
+        listEl.appendChild(item);
+      });
+
+      if (visible === 0) {
+        emptyMsg.classList.remove("hidden");
+      } else {
+        emptyMsg.classList.add("hidden");
+      }
+    }
+
+    function togglePanel(forceOpen) {
+      const isOpen = !panel.classList.contains("hidden");
+      const nextOpen = typeof forceOpen === "boolean" ? forceOpen : !isOpen;
+      if (nextOpen) {
+        panel.classList.remove("hidden");
+        chevron.classList.add("rotate-180");
+        renderOptions(searchInput.value);
+        searchInput.focus();
+      } else {
+        panel.classList.add("hidden");
+        chevron.classList.remove("rotate-180");
+      }
+    }
+
+    trigger.addEventListener("click", function () {
+      togglePanel();
+    });
+
+    searchInput.addEventListener("input", function () {
+      renderOptions(searchInput.value);
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!wrapper.contains(e.target)) {
+        togglePanel(false);
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        togglePanel(false);
+      }
+    });
+
+    renderChips();
+  })();
+</script>
 {% endblock content %}

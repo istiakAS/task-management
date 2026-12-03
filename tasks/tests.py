@@ -429,3 +429,59 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertIn('0 project(s) created, 0 task(s) created', out2.getvalue())
         self.assertEqual(Project.objects.count(), 6)
         self.assertEqual(Task.objects.count(), 13)
+
+    def test_assigned_to_uses_dark_select_multiple_and_saves_multiple_users(self):
+        from django import forms
+
+        form = TaskModelForm()
+        widget = form.fields['assigned_to'].widget
+        self.assertIsInstance(widget, forms.SelectMultiple)
+        self.assertNotIsInstance(widget, forms.CheckboxSelectMultiple)
+        self.assertIn('bg-slate-900/80', widget.attrs['class'])
+        self.assertIn('border-white/15', widget.attrs['class'])
+
+        self.client.force_login(self.manager)
+        get_resp = self.client.get(reverse('create-task'))
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'name="assigned_to"')
+        self.assertContains(get_resp, 'assigned-to-dropdown-trigger')
+        self.assertNotContains(get_resp, 'type="checkbox" name="assigned_to"')
+
+        post_resp = self.client.post(
+            reverse('create-task'),
+            {
+                'project': self.project.id,
+                'title': 'Multi Assignee Task',
+                'description': 'Verify multi-select dropdown submission',
+                'due_date_year': '2026',
+                'due_date_month': '12',
+                'due_date_day': '25',
+                'assigned_to': [self.assigned_emp.id, self.other_emp.id],
+                'priority': TaskDetails.HIGH,
+                'notes': 'Multi-select notes',
+            },
+        )
+        self.assertEqual(post_resp.status_code, 200)
+        created_task = Task.objects.get(title='Multi Assignee Task')
+        self.assertEqual(
+            set(created_task.assigned_to.values_list('id', flat=True)),
+            {self.assigned_emp.id, self.other_emp.id},
+        )
+
+        update_resp = self.client.post(
+            reverse('update-task', args=[created_task.id]),
+            {
+                'project': self.project.id,
+                'title': 'Multi Assignee Task Updated',
+                'description': 'Updated multi-select submission',
+                'due_date_year': '2026',
+                'due_date_month': '12',
+                'due_date_day': '26',
+                'assigned_to': [self.other_emp.id],
+                'priority': TaskDetails.MEDIUM,
+                'notes': 'Updated notes',
+            },
+        )
+        self.assertRedirects(update_resp, reverse('update-task', args=[created_task.id]))
+        created_task.refresh_from_db()
+        self.assertEqual(list(created_task.assigned_to.values_list('id', flat=True)), [self.other_emp.id])

@@ -80,7 +80,7 @@ class TaskModelForm(StyledFormMixin, forms.ModelForm):
         fields = ['project', 'title', 'description', 'due_date', 'assigned_to']
         widgets = {
             'due_date': forms.SelectDateWidget,
-            'assigned_to': forms.CheckboxSelectMultiple,
+            'assigned_to': forms.SelectMultiple(attrs={'data-multiselect': 'assigned_to'}),
         }
 
     def __init__(self, *args, **kwargs):
