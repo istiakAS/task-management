@@ -1,6 +1,6 @@
 {% load static role_tags %}
 <header class="bg-[#090D1C]/80 backdrop-blur-md border-b border-white/10 text-slate-200 sticky top-0 z-40">
-  <nav class="max-w-7xl mx-auto px-6 py-3">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
     <div class="flex justify-between items-center">
       <a href="{% url 'home' %}" class="text-xl font-bold text-[#F8FAFC] tracking-tight hover:text-cyan-400 transition">
         TaskMaster
@@ -82,10 +82,13 @@
             </form>
           </div>
         </div>
-        <div class="md:hidden ml-4">
+        <div class="md:hidden ml-3">
           <button
             id="menu-toggle"
-            class="text-slate-200 hover:text-cyan-400 focus:outline-none"
+            type="button"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            class="p-2 rounded-lg text-slate-200 hover:text-cyan-400 hover:bg-white/5 focus:outline-none transition"
           >
             <svg
               class="h-6 w-6"
@@ -105,33 +108,47 @@
         </div>
       </div>
     </div>
-    <div id="mobile-menu" class="md:hidden hidden mt-4 pt-3 border-t border-white/10 space-y-1">
-      <a href="{% url 'dashboard' %}" class="block py-2 text-slate-200 hover:text-cyan-400 transition">
+    <div id="mobile-menu" class="md:hidden hidden mt-3 pt-3 border-t border-white/10 space-y-1">
+      <a href="{% url 'dashboard' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-cyan-400 transition">
         Dashboard
       </a>
       {% if request.user|is_admin_user %}
-        <a href="{% url 'manager-dashboard' %}" class="block py-2 text-slate-200 hover:text-cyan-400 transition">
+        <a href="{% url 'manager-dashboard' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-cyan-400 transition">
           Operations
         </a>
       {% endif %}
-      <a href="{% url 'project-list' %}" class="block py-2 text-slate-200 hover:text-cyan-400 transition">
+      <a href="{% url 'project-list' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-cyan-400 transition">
         Projects
       </a>
       {% if request.user|can_manage_roles_user %}
-        <a href="{% url 'group_list' %}" class="block py-2 text-slate-200 hover:text-purple-400 transition">
+        <a href="{% url 'group_list' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-purple-400 transition">
           Groups
         </a>
       {% endif %}
       {% if request.user|can_manage_projects_user %}
-        <a href="{% url 'create-project' %}" class="block py-2 text-slate-200 hover:text-cyan-300 transition">
+        <a href="{% url 'create-project' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-cyan-300 transition">
           Create Project
         </a>
       {% endif %}
       {% if request.user|can_manage_tasks_user %}
-        <a href="{% url 'create-task' %}" class="block py-2 text-cyan-300 hover:text-cyan-200 font-medium transition">
+        <a href="{% url 'create-task' %}" class="block py-2.5 px-2 rounded-lg text-cyan-300 hover:bg-white/5 hover:text-cyan-200 font-medium transition">
           Create Task
         </a>
       {% endif %}
+      <div class="pt-2 mt-2 border-t border-white/10 space-y-1">
+        <a href="{% url 'profile' %}" class="block py-2.5 px-2 rounded-lg text-slate-200 hover:bg-white/5 hover:text-cyan-300 transition">
+          Profile ({{ request.user.username }})
+        </a>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            class="w-full text-left block py-2.5 px-2 rounded-lg text-rose-300 hover:bg-white/5 hover:text-rose-200 transition"
+          >
+            Logout
+          </button>
+        </form>
+      </div>
     </div>
   </nav>
 </header>

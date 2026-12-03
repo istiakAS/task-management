@@ -1,5 +1,5 @@
 <header class="bg-[#090D1C]/80 backdrop-blur-md border-b border-white/10 text-slate-200 sticky top-0 z-40">
-  <nav class="max-w-7xl mx-auto px-6 py-3">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
     <div class="flex justify-between items-center">
       <a href="{% url 'home' %}" class="text-xl font-bold text-[#F8FAFC] tracking-tight hover:text-cyan-400 transition">
         TaskMaster
@@ -11,7 +11,10 @@
       <div class="md:hidden">
         <button
           id="menu-toggle"
-          class="text-slate-200 hover:text-cyan-400 focus:outline-none"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          class="p-2 rounded-lg text-slate-200 hover:text-cyan-400 hover:bg-white/5 focus:outline-none transition"
         >
           <svg
             class="h-6 w-6"

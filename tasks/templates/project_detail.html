@@ -54,7 +54,7 @@
       <h2 class="text-lg font-bold text-[#F8FAFC]">Project Tasks</h2>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full">
+      <table class="w-full min-w-[540px]">
         <thead>
           <tr class="text-left text-xs font-semibold uppercase tracking-wider text-[#94A3B8] bg-slate-950/50 border-b border-white/10">
             <th class="px-6 py-3">Task</th>
@@ -71,17 +71,17 @@
                   {{ task.title }}
                 </a>
               </td>
-              <td class="px-6 py-4">
+              <td class="px-6 py-4 whitespace-nowrap">
                 <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
                   {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
                 </span>
               </td>
-              <td class="px-6 py-4">
+              <td class="px-6 py-4 whitespace-nowrap">
                 <span class="px-2.5 py-1 rounded-full text-xs font-semibold {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
                   {{ task.status }}
                 </span>
               </td>
-              <td class="px-6 py-4 text-sm text-[#94A3B8]">{{ task.due_date }}</td>
+              <td class="px-6 py-4 text-sm text-[#94A3B8] whitespace-nowrap">{{ task.due_date }}</td>
             </tr>
           {% empty %}
             <tr>

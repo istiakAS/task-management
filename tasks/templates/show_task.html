@@ -14,7 +14,7 @@
   <div class="glass-card rounded-xl shadow-xl p-6">
     <ol class="divide-y divide-white/10">
       {% for project in projects %}
-        <li class="py-4 first:pt-0 last:pb-0 flex items-center justify-between">
+        <li class="py-4 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-3">
           <div>
             <span class="font-semibold text-[#F8FAFC] text-lg">{{ project.name }}</span>
             <p class="text-sm text-[#94A3B8]">Number of Tasks: {{ project.num_task }}</p>

@@ -48,7 +48,7 @@
       <span id="tasks-visible-count" class="text-xs text-[#94A3B8]">Showing {{ tasks|length }} task(s)</span>
     </div>
     <div class="overflow-x-auto">
-      <table class="w-full">
+      <table class="w-full min-w-[680px]">
         <thead>
           <tr class="text-left text-xs font-semibold uppercase tracking-wider text-[#94A3B8] bg-slate-950/50 border-b border-white/10">
             <th class="px-4 py-3">TASK</th>
@@ -120,12 +120,12 @@
                     </div>
                   {% endif %}
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 px-2.5 py-1 rounded-full text-xs font-semibold">
                     {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
                   </span>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <div class="flex -space-x-2">
                     {% for emp in task.assigned_to.all %}
                       <div class="w-7 h-7 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[#F8FAFC] text-xs font-semibold border-2 border-slate-900">
@@ -134,12 +134,12 @@
                     {% endfor %}
                   </div>
                 </td>
-                <td class="px-4 py-3 text-xs font-semibold">
+                <td class="px-4 py-3 text-xs font-semibold whitespace-nowrap">
                   <span class="px-2.5 py-1 rounded-full {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
                     {{ task.status }}
                   </span>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <div
                     data-task-timer="{{ task.id }}"
                     data-base-seconds="{{ task.total_time_spent }}"
@@ -155,13 +155,13 @@
                       type="button"
                       data-timer-toggle
                       data-toggle-url="{% url 'toggle-task-timer' task.id %}"
-                      class="px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-sky-500/20 text-cyan-300 border-sky-400/30 hover:opacity-90 transition cursor-pointer"
+                      class="px-3 py-1.5 rounded-md text-[11px] font-semibold border bg-sky-500/20 text-cyan-300 border-sky-400/30 hover:opacity-90 transition cursor-pointer"
                     >
                       Start Work
                     </button>
                   </div>
                 </td>
-                <td class="px-4 py-3 text-sm {% if task.is_overdue %}text-rose-300 font-semibold{% else %}text-[#94A3B8]{% endif %}">
+                <td class="px-4 py-3 text-sm whitespace-nowrap {% if task.is_overdue %}text-rose-300 font-semibold{% else %}text-[#94A3B8]{% endif %}">
                   {{ task.due_date }}
                 </td>
               </tr>

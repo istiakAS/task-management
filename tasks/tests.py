@@ -268,7 +268,10 @@ class TaskSecurityAndSignalTests(TestCase):
 
         dash_resp = self.client.get(reverse('manager-dashboard'))
         self.assertContains(dash_resp, 'max-w-7xl')
-        self.assertContains(dash_resp, 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4')
+        self.assertContains(dash_resp, 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4')
+        self.assertContains(dash_resp, 'overflow-x-auto')
+        self.assertContains(dash_resp, 'id="menu-toggle"')
+        self.assertContains(dash_resp, 'id="mobile-menu"')
         self.assertNotContains(dash_resp, 'w-[1450px]')
         self.assertNotContains(dash_resp, 'placekitten.com')
         self.assertNotContains(dash_resp, 'index.html')

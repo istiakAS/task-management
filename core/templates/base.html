@@ -34,13 +34,24 @@
       }
       .login-card {
         width: 100%;
-        max-width: 420px;
-        padding: 2rem;
+        max-width: 440px;
+        padding: 1.5rem;
         background: rgba(15, 23, 42, 0.65);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 1rem;
+      }
+      @media (min-width: 640px) {
+        .login-card {
+          padding: 2rem;
+        }
+      }
+      .cosmic-form select[name$="_month"],
+      .cosmic-form select[name$="_day"],
+      .cosmic-form select[name$="_year"] {
+        margin-right: 0.35rem;
+        margin-bottom: 0.35rem;
       }
       .cosmic-form label {
         display: block;
@@ -55,7 +66,7 @@
       }
     </style>
   </head>
-  <body class="cosmic-bg font-sans text-[#CBD5E1] min-h-screen flex flex-col antialiased">
+  <body class="cosmic-bg font-sans text-[#CBD5E1] min-h-screen flex flex-col antialiased overflow-x-hidden">
     {% if request.user.is_authenticated %}
       {% include "logged_nav.html" %}
     {% else %}
@@ -130,6 +141,8 @@
       if (menuToggle && mobileMenu) {
         menuToggle.addEventListener("click", function () {
           mobileMenu.classList.toggle("hidden");
+          const expanded = !mobileMenu.classList.contains("hidden");
+          menuToggle.setAttribute("aria-expanded", String(expanded));
         });
       }
 
