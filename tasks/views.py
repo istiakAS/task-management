@@ -158,14 +158,19 @@ def _get_project_progress(project_queryset=None, task_filter_q=None):
     return projects
 
 
-def _build_bento_context(request, task_queryset, project_queryset=None, task_filter_q=None):
+def _build_bento_context(request, task_queryset, project_queryset=None, task_filter_q=None, loaded_tasks=None):
     counts = _get_task_counts(task_queryset)
+    active_filter = request.GET.get('type', 'all')
+    if loaded_tasks is not None and active_filter in ('', 'all'):
+        recent_activity = sorted(loaded_tasks, key=lambda item: item.update_at, reverse=True)[:6]
+    else:
+        recent_activity = task_queryset.select_related('project').order_by('-update_at')[:6]
     return {
         'counts': counts,
         'breakdown': _get_status_breakdown(counts),
         'project_progress': _get_project_progress(project_queryset, task_filter_q)[:5],
-        'recent_activity': task_queryset.order_by('-update_at')[:6],
-        'active_filter': request.GET.get('type', 'all'),
+        'recent_activity': recent_activity,
+        'active_filter': active_filter,
         'today': timezone.localdate(),
     }
 
@@ -180,14 +185,22 @@ def manager_dashboard(request):
             status=403,
         )
     task_type = request.GET.get('type', 'all')
-    base_query = (
-        _get_accessible_tasks(request.user)
+    raw_query = _get_accessible_tasks(request.user)
+    tasks = (
+        _filter_tasks_by_type(raw_query, task_type)
         .select_related('details', 'project')
         .prefetch_related('assigned_to')
+        .order_by('due_date', '-update_at')
     )
-    tasks = _filter_tasks_by_type(base_query, task_type)
     context = {"tasks": tasks}
-    context.update(_build_bento_context(request, base_query, _get_accessible_projects(request.user)))
+    context.update(
+        _build_bento_context(
+            request,
+            raw_query,
+            project_queryset=_get_accessible_projects(request.user),
+            loaded_tasks=tasks,
+        )
+    )
     return render(request, "dashboard/manager-dashboard.html", context)
 
 
@@ -201,22 +214,30 @@ class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
         return can_manage_tasks(self.request.user)
 
     def _base_queryset(self):
-        return (
-            _get_accessible_tasks(self.request.user)
-            .select_related('details', 'project')
-            .prefetch_related('assigned_to')
-        )
+        return _get_accessible_tasks(self.request.user)
 
     def get_queryset(self):
         task_type = self.request.GET.get('type', 'all')
-        return _filter_tasks_by_type(self._base_queryset(), task_type).order_by('due_date', '-update_at')
+        return (
+            _filter_tasks_by_type(self._base_queryset(), task_type)
+            .select_related('details', 'project')
+            .prefetch_related('assigned_to')
+            .order_by('due_date', '-update_at')
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         base_qs = self._base_queryset()
         projects_qs = _get_accessible_projects(user)
-        context.update(_build_bento_context(self.request, base_qs, project_queryset=projects_qs))
+        context.update(
+            _build_bento_context(
+                self.request,
+                base_qs,
+                project_queryset=projects_qs,
+                loaded_tasks=context.get('tasks'),
+            )
+        )
         context['can_create_task'] = can_manage_tasks(user)
         context['can_create_project'] = can_manage_projects(user)
         context['can_delete_task'] = can_delete_tasks(user)
@@ -245,17 +266,16 @@ class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
         return is_employee(self.request.user)
 
     def _base_queryset(self):
-        return (
-            Task.objects
-            .filter(assigned_to=self.request.user)
-            .select_related('details', 'project')
-            .prefetch_related('assigned_to')
-            .distinct()
-        )
+        return Task.objects.filter(assigned_to=self.request.user)
 
     def get_queryset(self):
         task_type = self.request.GET.get('type', 'all')
-        return _filter_tasks_by_type(self._base_queryset(), task_type).order_by('due_date', '-update_at')
+        return (
+            _filter_tasks_by_type(self._base_queryset(), task_type)
+            .select_related('details', 'project')
+            .prefetch_related('assigned_to')
+            .order_by('due_date', '-update_at')
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -267,9 +287,14 @@ class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
                 base_qs,
                 project_queryset=user_projects,
                 task_filter_q=Q(task__assigned_to=self.request.user),
+                loaded_tasks=context.get('tasks'),
             )
         )
-        context['todays_tasks'] = base_qs.filter(due_date=timezone.localdate())
+        context['todays_tasks'] = (
+            base_qs.filter(due_date=context['today'])
+            .select_related('details')
+            .order_by('due_date', '-update_at')
+        )
         return context
 
 
@@ -284,15 +309,15 @@ class ObserverDashboardView(AuthenticatedRoleMixin, ListView):
         return is_observer(user) or is_admin(user) or is_manager(user)
 
     def _base_queryset(self):
-        return (
-            _get_accessible_tasks(self.request.user)
-            .select_related('details', 'project')
-            .prefetch_related('assigned_to')
-        )
+        return _get_accessible_tasks(self.request.user)
 
     def get_queryset(self):
         task_type = self.request.GET.get('type', 'all')
-        return _filter_tasks_by_type(self._base_queryset(), task_type).order_by('due_date', '-update_at')
+        return (
+            _filter_tasks_by_type(self._base_queryset(), task_type)
+            .select_related('details', 'project')
+            .order_by('due_date', '-update_at')
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -302,6 +327,7 @@ class ObserverDashboardView(AuthenticatedRoleMixin, ListView):
                 self.request,
                 base_qs,
                 project_queryset=_get_accessible_projects(self.request.user),
+                loaded_tasks=context.get('tasks'),
             )
         )
         return context
@@ -498,6 +524,11 @@ class ProjectDetailView(AuthenticatedRoleMixin, DetailView):
     pk_url_kwarg = 'id'
     permission_denied_message = "You do not have permission to view this project."
 
+    def get_object(self, queryset=None):
+        if not hasattr(self, '_cached_object'):
+            self._cached_object = super().get_object(queryset=queryset)
+        return self._cached_object
+
     def test_func(self):
         user = self.request.user
         if not (can_view_workspace(user) or user.has_perm('tasks.view_project')):
@@ -614,29 +645,48 @@ class TaskDetail(AuthenticatedRoleMixin, DetailView):
     pk_url_kwarg = 'task_id'
     permission_denied_message = "You do not have permission to view this task."
 
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .select_related('project', 'details')
+            .prefetch_related('assigned_to__groups')
+        )
+
+    def get_object(self, queryset=None):
+        if not hasattr(self, '_cached_object'):
+            self._cached_object = super().get_object(queryset=queryset)
+        return self._cached_object
+
+    def _is_task_accessible(self, user, task):
+        if not hasattr(self, '_cached_accessible'):
+            self._cached_accessible = _get_accessible_tasks(user).filter(pk=task.pk).exists()
+        return self._cached_accessible
+
     def _can_mutate_status_or_comment(self, user, task):
         if is_observer(user) and not can_manage_tasks(user):
             return False
         if can_manage_tasks(user):
-            return _get_accessible_tasks(user).filter(pk=task.pk).exists()
-        return task.assigned_to.filter(pk=user.pk).exists()
+            return self._is_task_accessible(user, task)
+        return any(emp.pk == user.pk for emp in task.assigned_to.all())
 
     def test_func(self):
         user = self.request.user
         task = self.get_object()
-        return _get_accessible_tasks(user).filter(pk=task.pk).exists()
+        return self._is_task_accessible(user, task)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         can_mutate = self._can_mutate_status_or_comment(user, self.object)
+        is_accessible = self._is_task_accessible(user, self.object)
         context['status_choices'] = Task.STATUS_CHOICES
         context['can_change_status'] = can_mutate
         context['can_comment'] = can_mutate
         context['comment_form'] = kwargs.get('comment_form', TaskCommentForm())
         context['comments'] = self.object.comments.select_related('author').all()
-        context['can_edit_task'] = can_manage_tasks(user) and _get_accessible_tasks(user).filter(pk=self.object.pk).exists()
-        context['can_delete_task'] = can_delete_tasks(user) and _get_accessible_tasks(user).filter(pk=self.object.pk).exists()
+        context['can_edit_task'] = can_manage_tasks(user) and is_accessible
+        context['can_delete_task'] = can_delete_tasks(user) and is_accessible
         context['is_read_only_observer'] = is_observer(user) and not can_mutate
         return context
 

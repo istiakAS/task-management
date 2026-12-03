@@ -134,10 +134,32 @@ ROLE_DEFINITIONS = [
 ]
 
 
-def _user_groups(user):
+def invalidate_user_role_cache(user):
+    """Clear the per-request cached group set on a user instance."""
+    if user is not None and hasattr(user, '_cached_group_names'):
+        delattr(user, '_cached_group_names')
+
+
+def get_user_group_names(user):
+    """Return a cached set of group names for the user (at most 1 query per request)."""
     if not user or not user.is_authenticated:
         return set()
-    return set(user.groups.values_list('name', flat=True))
+    cached = getattr(user, '_cached_group_names', None)
+    if cached is not None:
+        return cached
+    prefetched = getattr(user, '_prefetched_objects_cache', {}).get('groups')
+    if prefetched is not None:
+        cached = {group.name for group in prefetched}
+    elif hasattr(user, 'all_groups'):
+        cached = {group.name for group in user.all_groups}
+    else:
+        cached = set(user.groups.values_list('name', flat=True))
+    user._cached_group_names = cached
+    return cached
+
+
+def _user_groups(user):
+    return get_user_group_names(user)
 
 
 def has_role(user, role_name):

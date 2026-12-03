@@ -1,13 +1,17 @@
 from datetime import date, timedelta
+from collections import Counter
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from tasks.forms import TaskModelForm
 from tasks.models import Project, Task, TaskDetails
+from users.roles import is_admin, is_employee, is_manager
 
 User = get_user_model()
 
@@ -485,3 +489,64 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertRedirects(update_resp, reverse('update-task', args=[created_task.id]))
         created_task.refresh_from_db()
         self.assertEqual(list(created_task.assigned_to.values_list('id', flat=True)), [self.other_emp.id])
+
+    def test_role_group_cache_prevents_duplicate_queries_and_invalidates_on_mutation(self):
+        user = User.objects.create_user(
+            username='cached_role_user', password='Password123!', email='cached@example.com'
+        )
+        user.groups.set([self.manager_group])
+        fresh_user = User.objects.get(pk=user.pk)
+
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertFalse(is_admin(fresh_user))
+            self.assertTrue(is_manager(fresh_user))
+            self.assertFalse(is_employee(fresh_user))
+            self.assertTrue(is_manager(fresh_user))
+
+        auth_group_queries = [q['sql'] for q in ctx if 'auth_group' in q['sql']]
+        self.assertEqual(len(auth_group_queries), 1)
+        self.assertEqual(fresh_user._cached_group_names, {'Manager'})
+
+        fresh_user.groups.set([self.employee_group])
+        self.assertFalse(hasattr(fresh_user, '_cached_group_names'))
+        self.assertFalse(is_manager(fresh_user))
+        self.assertTrue(is_employee(fresh_user))
+
+    def test_dashboards_and_task_detail_avoid_n_plus_one_queries(self):
+        for idx in range(5):
+            task = Task.objects.create(
+                project=self.project,
+                title=f'Perf Task {idx}',
+                description='Performance regression check',
+                due_date=date(2026, 12, 20),
+                status='PENDING' if idx % 2 == 0 else 'COMPLETED',
+            )
+            task.assigned_to.set([self.assigned_emp, self.other_emp])
+            TaskDetails.objects.create(task=task, priority=TaskDetails.MEDIUM)
+
+        # Non-superuser ManagerDashboardView should run under 10 queries with 0 duplicates
+        self.client.force_login(self.manager)
+        with CaptureQueriesContext(connection) as mgr_ctx:
+            mgr_resp = self.client.get(reverse('manager-dashboard'))
+        self.assertEqual(mgr_resp.status_code, 200)
+        mgr_sqls = [q['sql'] for q in mgr_ctx]
+        self.assertLess(len(mgr_sqls), 10)
+        self.assertEqual(max(Counter(mgr_sqls).values()), 1)
+
+        # EmployeeDashboardView should run under 10 queries with 0 duplicates
+        self.client.force_login(self.assigned_emp)
+        with CaptureQueriesContext(connection) as emp_ctx:
+            emp_resp = self.client.get(reverse('user-dashboard'))
+        self.assertEqual(emp_resp.status_code, 200)
+        emp_sqls = [q['sql'] for q in emp_ctx]
+        self.assertLess(len(emp_sqls), 10)
+        self.assertEqual(max(Counter(emp_sqls).values()), 1)
+
+        # TaskDetail should run under 10 queries with 0 duplicate SQL queries
+        self.client.force_login(self.manager)
+        with CaptureQueriesContext(connection) as detail_ctx:
+            detail_resp = self.client.get(reverse('task-details', args=[self.task.id]))
+        self.assertEqual(detail_resp.status_code, 200)
+        detail_sqls = [q['sql'] for q in detail_ctx]
+        self.assertLess(len(detail_sqls), 10)
+        self.assertEqual(max(Counter(detail_sqls).values()), 1)

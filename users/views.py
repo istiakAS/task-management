@@ -200,7 +200,7 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         from tasks.views import _get_task_counts, _get_status_breakdown, _filter_tasks_by_type
         from django.utils import timezone
         today = timezone.localdate()
-        all_tasks = Task.objects.select_related('details', 'project').prefetch_related('assigned_to').order_by('due_date', '-update_at')
+        all_tasks = Task.objects.select_related('project').order_by('due_date', '-update_at')
         task_type = self.request.GET.get('type', 'all')
         counts = _get_task_counts(Task.objects.all())
         context['counts'] = counts
@@ -209,7 +209,7 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['active_filter'] = task_type
         context['today'] = today
         context['admin_stats'] = {
-            'total_users': User.objects.count(),
+            'total_users': len(self.object_list),
             'total_groups': Group.objects.count(),
             'total_projects': Project.objects.count(),
             'total_tasks': counts['total'],

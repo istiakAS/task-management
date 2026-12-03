@@ -1,3 +1,4 @@
+from django.db.models import Count, Q
 from django.db.utils import OperationalError, ProgrammingError
 from django.shortcuts import render
 from tasks.models import Project, Task
@@ -12,11 +13,16 @@ def home(request):
         'in_progress': 0,
     }
     try:
+        task_stats = Task.objects.aggregate(
+            tasks=Count('id'),
+            completed=Count('id', filter=Q(status='COMPLETED')),
+            in_progress=Count('id', filter=Q(status='IN_PROGRESS')),
+        )
         live_stats = {
             'projects': Project.objects.count(),
-            'tasks': Task.objects.count(),
-            'completed': Task.objects.filter(status='COMPLETED').count(),
-            'in_progress': Task.objects.filter(status='IN_PROGRESS').count(),
+            'tasks': task_stats['tasks'],
+            'completed': task_stats['completed'],
+            'in_progress': task_stats['in_progress'],
         }
     except (OperationalError, ProgrammingError):
         pass
