@@ -62,19 +62,22 @@
       </div>
       <div class="divide-y divide-white/10">
         {% for item in recent_activity %}
-          <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+          <div class="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <a href="{% url 'task-details' item.id %}" class="block text-sm font-medium text-[#F8FAFC] hover:text-cyan-400 truncate transition">
-                {{ item.title }}
+              <a href="{% url 'task-details' item.task.id %}" class="block text-sm font-medium text-[#F8FAFC] hover:text-cyan-400 truncate transition">
+                {{ item.task.title }}
               </a>
-              <span class="text-xs text-[#94A3B8]">{{ item.project.name }} &bull; {{ item.update_at|timesince }} ago</span>
+              <p class="text-xs text-[#CBD5E1] line-clamp-1 mt-0.5">{{ item.description }}</p>
+              <span class="text-[11px] text-[#94A3B8]">
+                {% if item.actor %}{{ item.actor.username }}{% else %}System{% endif %} &bull; {{ item.task.project.name }} &bull; {{ item.timestamp|timesince }} ago
+              </span>
             </div>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap {% if item.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300{% elif item.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
-              {{ item.status }}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap {% if item.action_type == 'OVERDUE_ESCALATED' %}bg-rose-500/20 text-rose-300 border border-rose-400/30{% elif item.action_type == 'SUBTASK_COMPLETED' or item.action_type == 'STATUS_CHANGED' %}bg-emerald-500/20 text-emerald-300{% elif item.action_type == 'TIME_LOGGED' %}bg-sky-500/20 text-cyan-300{% else %}bg-purple-500/20 text-purple-300{% endif %}">
+              {{ item.get_action_type_display }}
             </span>
           </div>
         {% empty %}
-          <p class="text-sm text-[#94A3B8]">No recent activity recorded.</p>
+          <p class="text-sm text-[#94A3B8]">No recent activity recorded yet.</p>
         {% endfor %}
       </div>
     </div>

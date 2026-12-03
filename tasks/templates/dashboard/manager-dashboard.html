@@ -17,6 +17,30 @@
 {% endblock quick_actions %}
 {% block tasks %}
 
+{% if counts.overdue > 0 %}
+  <!-- Overdue Escalations Banner -->
+  <div class="mb-6 p-4 rounded-xl bg-rose-950/50 border border-rose-500/40 shadow-[0_0_24px_rgba(244,63,94,0.18)] flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <span class="w-3 h-3 rounded-full bg-rose-500 animate-ping flex-shrink-0"></span>
+      <div>
+        <div class="text-sm font-bold text-rose-200">
+          Overdue Escalations: {{ counts.overdue }} task(s) past deadline
+        </div>
+        <p class="text-xs text-rose-300/80">
+          Immediate attention required to resolve deadline bottlenecks across active projects.
+        </p>
+      </div>
+    </div>
+    <button
+      type="button"
+      data-filter-trigger="overdue"
+      class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/25 text-rose-200 border border-rose-400/50 hover:bg-rose-500/35 transition cursor-pointer"
+    >
+      Filter Overdue Tasks
+    </button>
+  </div>
+{% endif %}
+
 <!-- Task Queue Table -->
 <div id="tasks-table" class="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-xl overflow-hidden shadow-xl mb-9">
   <div class="px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
@@ -44,71 +68,121 @@
       </div>
       <div class="divide-y divide-white/10">
         {% for task in tasks %}
-          <div
-            data-task-row
-            data-status="{{ task.status }}"
-            data-overdue="{% if task.due_date < today and task.status != 'COMPLETED' %}true{% else %}false{% endif %}"
-            class="grid grid-cols-5 p-4 gap-4 items-center hover:bg-white/5 transition"
-          >
-            <!-- TASK & PROJECT -->
-            <div class="col-span-2 min-w-0">
-              <div class="flex items-center gap-2.5">
-                <div class="w-2 h-2 rounded-full {% if task.due_date < today and task.status != 'COMPLETED' %}bg-rose-400{% elif task.status == 'COMPLETED' %}bg-emerald-400{% else %}bg-cyan-400{% endif %}"></div>
-                <a href="{% url 'task-details' task.id %}" class="font-semibold text-[#F8FAFC] hover:text-cyan-400 transition truncate">
-                  {{ task.title }}
-                </a>
-              </div>
-              <div class="text-xs text-[#94A3B8] ml-4 mt-1">
-                Project: <a href="{% url 'project-detail' task.project.id %}" class="hover:text-cyan-300">{{ task.project.name }}</a>
-              </div>
-            </div>
-
-            <!-- PRIORITY & STATUS -->
-            <div class="flex flex-wrap gap-1.5">
-              <span class="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-semibold">
-                {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
-              </span>
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300 border border-emerald-400/30{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300 border border-amber-400/30{% else %}bg-purple-500/20 text-purple-300 border border-purple-400/30{% endif %}">
-                {{ task.status }}
-              </span>
-            </div>
-
-            <!-- TEAM -->
-            <div class="flex -space-x-2">
-              {% for emp in task.assigned_to.all %}
-                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[#F8FAFC] text-xs font-semibold border-2 border-slate-900" title="{{ emp.username }}">
-                  {{ emp.first_name|default:emp.username|slice:":1"|upper }}
+          {% with summary=task.subtask_summary %}
+            <div
+              data-task-row
+              data-status="{{ task.status }}"
+              data-overdue="{% if task.is_overdue %}true{% else %}false{% endif %}"
+              class="hover:bg-white/5 transition {% if task.is_overdue %}border-l-4 border-l-rose-500 bg-rose-500/5{% endif %}"
+            >
+              <div class="grid grid-cols-5 p-4 gap-4 items-center">
+                <!-- TASK & PROJECT -->
+                <div class="col-span-2 min-w-0">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-2 h-2 rounded-full flex-shrink-0 {% if task.is_overdue %}bg-rose-400 animate-pulse{% elif task.status == 'COMPLETED' %}bg-emerald-400{% else %}bg-cyan-400{% endif %}"></div>
+                    <a href="{% url 'task-details' task.id %}" class="font-semibold text-[#F8FAFC] hover:text-cyan-400 transition truncate">
+                      {{ task.title }}
+                    </a>
+                    {% if task.is_overdue %}
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-400/40 animate-pulse">
+                        Overdue
+                      </span>
+                    {% endif %}
+                  </div>
+                  <div class="text-xs text-[#94A3B8] ml-4 mt-1 flex flex-wrap items-center gap-2">
+                    <span>Project: <a href="{% url 'project-detail' task.project.id %}" class="hover:text-cyan-300">{{ task.project.name }}</a></span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800/80 border border-white/10 text-cyan-300">
+                      Logged: {{ task.formatted_time_spent }}
+                    </span>
+                    {% if summary.total > 0 %}
+                      <button
+                        type="button"
+                        data-subtask-drawer-toggle="{{ task.id }}"
+                        data-subtask-pill="{{ task.id }}"
+                        class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 hover:bg-indigo-500/30 transition cursor-pointer"
+                      >
+                        Subtasks: {{ summary.completed }}/{{ summary.total }} ({{ summary.progress_pct }}%)
+                      </button>
+                    {% endif %}
+                  </div>
                 </div>
-              {% empty %}
-                <span class="text-xs text-[#94A3B8]">Unassigned</span>
-              {% endfor %}
-            </div>
 
-            <!-- DUE DATE & ACTIONS -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div class="text-xs {% if task.due_date < today and task.status != 'COMPLETED' %}text-rose-300 font-semibold{% else %}text-[#94A3B8]{% endif %}">
-                  {{ task.due_date }}
+                <!-- PRIORITY & STATUS -->
+                <div class="flex flex-wrap gap-1.5">
+                  <span class="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-semibold">
+                    {% if task.details %}{{ task.details.get_priority_display }}{% else %}N/A{% endif %}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-xs font-semibold {% if task.status == 'COMPLETED' %}bg-emerald-500/20 text-emerald-300 border border-emerald-400/30{% elif task.status == 'IN_PROGRESS' %}bg-amber-500/20 text-amber-300 border border-amber-400/30{% else %}bg-purple-500/20 text-purple-300 border border-purple-400/30{% endif %}">
+                    {{ task.status }}
+                  </span>
                 </div>
-                {% if task.due_date < today and task.status != 'COMPLETED' %}
-                  <span class="text-[10px] uppercase tracking-wider text-rose-400 font-bold">Overdue</span>
-                {% endif %}
+
+                <!-- TEAM -->
+                <div class="flex -space-x-2">
+                  {% for emp in task.assigned_to.all %}
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[#F8FAFC] text-xs font-semibold border-2 border-slate-900" title="{{ emp.username }}">
+                      {{ emp.first_name|default:emp.username|slice:":1"|upper }}
+                    </div>
+                  {% empty %}
+                    <span class="text-xs text-[#94A3B8]">Unassigned</span>
+                  {% endfor %}
+                </div>
+
+                <!-- DUE DATE & ACTIONS -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs {% if task.is_overdue %}text-rose-300 font-semibold{% else %}text-[#94A3B8]{% endif %}">
+                      {{ task.due_date }}
+                    </div>
+                    {% if task.is_overdue %}
+                      <span class="text-[10px] uppercase tracking-wider text-rose-400 font-bold animate-pulse">Overdue</span>
+                    {% endif %}
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <a href="{% url 'update-task' task.id %}" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 transition">
+                      Edit
+                    </a>
+                    {% if can_delete_task %}
+                      <form action="{% url 'delete-task' task.id %}" method="POST">
+                        {% csrf_token %}
+                        <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30 transition">
+                          Delete
+                        </button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </div>
               </div>
-              <div class="flex items-center gap-1.5">
-                <a href="{% url 'update-task' task.id %}" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 transition">
-                  Edit
-                </a>
-                {% if can_delete_task %}
-                  <form action="{% url 'delete-task' task.id %}" method="POST">
-                    {% csrf_token %}
-                    <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-500/20 text-rose-300 border border-rose-400/30 hover:bg-rose-500/30 transition">
-                      Delete
-                    </button>
-                  </form>
-                {% endif %}
-              </div>
+
+              {% if summary.total > 0 %}
+                <div data-subtask-drawer="{{ task.id }}" data-subtask-container="{{ task.id }}" class="hidden px-6 pb-4 pt-1 border-t border-white/5 bg-slate-950/30">
+                  <div class="flex items-center justify-between text-xs text-[#94A3B8] mb-2">
+                    <span data-subtask-label>{{ summary.completed }}/{{ summary.total }} Subtasks - {{ summary.progress_pct }}%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-3">
+                    <div data-subtask-bar style="width: {{ summary.progress_pct }}%" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 rounded-full transition-all duration-300"></div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for sub in task.subtasks.all %}
+                      <label class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-slate-900/60 border border-white/10 hover:border-cyan-400/40 cursor-pointer transition">
+                        <input
+                          type="checkbox"
+                          data-subtask-checkbox="true"
+                          data-task-id="{{ task.id }}"
+                          data-toggle-url="{% url 'toggle-subtask' sub.id %}"
+                          {% if sub.is_completed %}checked{% endif %}
+                          class="w-4 h-4 rounded border-white/20 bg-slate-950 text-cyan-400 focus:ring-cyan-400"
+                        />
+                        <span data-subtask-title="true" class="text-xs {% if sub.is_completed %}line-through text-[#94A3B8]{% else %}text-[#F8FAFC]{% endif %}">
+                          {{ sub.title }}
+                        </span>
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endif %}
             </div>
-          </div>
+          {% endwith %}
         {% endfor %}
         <div id="tasks-empty-state" class="p-8 text-center text-[#94A3B8] {% if tasks %}hidden{% endif %}">
           No tasks found with status: <span id="tasks-empty-status" class="font-semibold text-[#F8FAFC]">{{ active_filter|default:'All'|title }}</span>
@@ -118,4 +192,6 @@
   </div>
 </div>
 
+{% include "dashboard/_team_workload.html" %}
+{% include "includes/_subtask_js.html" %}
 {% endblock tasks %}

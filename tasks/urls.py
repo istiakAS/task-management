@@ -22,6 +22,9 @@ from tasks.views import (
     CreateProjectView,
     UpdateProjectView,
     DeleteProjectView,
+    toggle_task_timer,
+    add_subtask,
+    toggle_subtask,
 )
 
 urlpatterns = [
@@ -36,6 +39,9 @@ urlpatterns = [
     path("projects/<int:id>/update/", UpdateProjectView.as_view(), name="update-project"),
     path("projects/<int:id>/delete/", DeleteProjectView.as_view(), name="delete-project"),
     path('task/<int:task_id>/details/', TaskDetail.as_view(), name='task-details'),
+    path('<int:task_id>/toggle-timer/', toggle_task_timer, name='toggle-task-timer'),
+    path('<int:task_id>/subtasks/add/', add_subtask, name='add-subtask'),
+    path('subtask/<int:subtask_id>/toggle/', toggle_subtask, name='toggle-subtask'),
     path("update-task/<int:id>/", UpdateTask.as_view(), name="update-task"),
     path("delete-task/<int:id>/", DeleteTaskView.as_view(), name="delete-task"),
     path('dashboard/', dashboard, name='dashboard'),

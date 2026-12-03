@@ -196,7 +196,8 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from tasks.models import Project, Task
+        from tasks.models import Project, Task, TaskActivityLog
+        from tasks.services import get_team_workload_summary
         from tasks.views import _get_task_counts, _get_status_breakdown, _filter_tasks_by_type
         from django.utils import timezone
         today = timezone.localdate()
@@ -208,6 +209,10 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['tasks'] = _filter_tasks_by_type(all_tasks, task_type)
         context['active_filter'] = task_type
         context['today'] = today
+        context['team_workload'] = get_team_workload_summary(today=today)
+        context['recent_activity'] = list(
+            TaskActivityLog.objects.select_related('task', 'task__project', 'actor').order_by('-timestamp', '-id')[:6]
+        )
         context['admin_stats'] = {
             'total_users': len(self.object_list),
             'total_groups': Group.objects.count(),

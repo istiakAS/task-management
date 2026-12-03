@@ -3,6 +3,7 @@ from collections import Counter
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
+from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -10,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from tasks.forms import TaskModelForm
-from tasks.models import Project, Task, TaskDetails
+from tasks.models import Project, Task, TaskDetails, SubTask, TaskActivityLog
 from users.roles import is_admin, is_employee, is_manager
 
 User = get_user_model()
@@ -523,30 +524,147 @@ class TaskSecurityAndSignalTests(TestCase):
             )
             task.assigned_to.set([self.assigned_emp, self.other_emp])
             TaskDetails.objects.create(task=task, priority=TaskDetails.MEDIUM)
+            SubTask.objects.create(task=task, title=f'Subtask A {idx}', is_completed=True)
+            SubTask.objects.create(task=task, title=f'Subtask B {idx}', is_completed=False)
 
-        # Non-superuser ManagerDashboardView should run under 10 queries with 0 duplicates
+        # Verify constant O(1) queries (no N+1 and 0 duplicate SQL queries) on dashboards & detail
         self.client.force_login(self.manager)
         with CaptureQueriesContext(connection) as mgr_ctx:
             mgr_resp = self.client.get(reverse('manager-dashboard'))
         self.assertEqual(mgr_resp.status_code, 200)
         mgr_sqls = [q['sql'] for q in mgr_ctx]
-        self.assertLess(len(mgr_sqls), 10)
+        self.assertLessEqual(len(mgr_sqls), 12)
         self.assertEqual(max(Counter(mgr_sqls).values()), 1)
 
-        # EmployeeDashboardView should run under 10 queries with 0 duplicates
         self.client.force_login(self.assigned_emp)
         with CaptureQueriesContext(connection) as emp_ctx:
             emp_resp = self.client.get(reverse('user-dashboard'))
         self.assertEqual(emp_resp.status_code, 200)
         emp_sqls = [q['sql'] for q in emp_ctx]
-        self.assertLess(len(emp_sqls), 10)
+        self.assertLessEqual(len(emp_sqls), 11)
         self.assertEqual(max(Counter(emp_sqls).values()), 1)
 
-        # TaskDetail should run under 10 queries with 0 duplicate SQL queries
         self.client.force_login(self.manager)
         with CaptureQueriesContext(connection) as detail_ctx:
             detail_resp = self.client.get(reverse('task-details', args=[self.task.id]))
         self.assertEqual(detail_resp.status_code, 200)
         detail_sqls = [q['sql'] for q in detail_ctx]
-        self.assertLess(len(detail_sqls), 10)
+        self.assertLessEqual(len(detail_sqls), 11)
         self.assertEqual(max(Counter(detail_sqls).values()), 1)
+
+    def test_workload_bottleneck_alert_and_form_indicators(self):
+        # Assign 6 active tasks (>5) to assigned_emp to trigger Bottleneck Alert
+        for idx in range(5):
+            t = Task.objects.create(
+                project=self.project,
+                title=f'Load Task {idx}',
+                description='Workload test',
+                due_date=timezone.localdate() + timedelta(days=5),
+                status='IN_PROGRESS',
+            )
+            t.assigned_to.add(self.assigned_emp)
+
+        self.client.force_login(self.manager)
+        resp = self.client.get(reverse('manager-dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Team Workload &amp; Bottlenecks')
+        self.assertContains(resp, 'Bottleneck Alert')
+
+        form_resp = self.client.get(reverse('create-task'))
+        self.assertEqual(form_resp.status_code, 200)
+        self.assertContains(form_resp, 'data-overloaded="true"')
+        self.assertContains(form_resp, 'data-active="6"')
+
+    def test_focus_timer_subtasks_audit_log_and_overdue_escalation(self):
+        # Overdue task setup
+        overdue_task = Task.objects.create(
+            project=self.project,
+            title='Critical Overdue Task',
+            description='Needs escalation',
+            due_date=timezone.localdate() - timedelta(days=2),
+            status='IN_PROGRESS',
+        )
+        overdue_task.assigned_to.add(self.assigned_emp)
+        self.assertTrue(overdue_task.is_overdue)
+
+        # CLI command check_overdue_tasks logs escalation idempotently
+        call_command('check_overdue_tasks')
+        self.assertEqual(
+            TaskActivityLog.objects.filter(
+                task=overdue_task,
+                action_type=TaskActivityLog.ACTION_OVERDUE_ESCALATED,
+            ).count(),
+            1,
+        )
+        call_command('check_overdue_tasks')
+        self.assertEqual(
+            TaskActivityLog.objects.filter(
+                task=overdue_task,
+                action_type=TaskActivityLog.ACTION_OVERDUE_ESCALATED,
+            ).count(),
+            1,
+        )
+
+        # Manager dashboard displays Overdue Escalations banner
+        self.client.force_login(self.manager)
+        mgr_resp = self.client.get(reverse('manager-dashboard'))
+        self.assertContains(mgr_resp, 'Overdue Escalations:')
+
+        # Assigned employee toggles focus timer start -> pause
+        self.client.force_login(self.assigned_emp)
+        start_resp = self.client.post(reverse('toggle-task-timer', args=[overdue_task.id]))
+        self.assertEqual(start_resp.status_code, 200)
+        self.assertTrue(start_resp.json()['is_running'])
+
+        overdue_task.refresh_from_db()
+        overdue_task.timer_started_at = timezone.now() - timedelta(seconds=125)
+        overdue_task.save(update_fields=['timer_started_at'])
+
+        pause_resp = self.client.post(reverse('toggle-task-timer', args=[overdue_task.id]))
+        self.assertEqual(pause_resp.status_code, 200)
+        pause_data = pause_resp.json()
+        self.assertFalse(pause_data['is_running'])
+        self.assertGreaterEqual(pause_data['total_time_spent'], 125)
+        self.assertTrue(
+            TaskActivityLog.objects.filter(
+                task=overdue_task,
+                action_type=TaskActivityLog.ACTION_TIME_LOGGED,
+            ).exists()
+        )
+
+        # Subtask add & toggle via AJAX + audit log entries
+        add_resp = self.client.post(
+            reverse('add-subtask', args=[overdue_task.id]),
+            {'title': 'Verify database index'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(add_resp.status_code, 201)
+        sub_id = add_resp.json()['id']
+        self.assertEqual(add_resp.json()['progress_pct'], 0)
+
+        toggle_resp = self.client.post(
+            reverse('toggle-subtask', args=[sub_id]),
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(toggle_resp.status_code, 200)
+        self.assertTrue(toggle_resp.json()['is_completed'])
+        self.assertEqual(toggle_resp.json()['progress_pct'], 100)
+
+        # Observer cannot toggle timer or subtasks
+        observer_group, _ = Group.objects.get_or_create(name='Observer')
+        observer = User.objects.create_user(
+            username='obs_perf', password='Password123!', email='obs_perf@example.com'
+        )
+        observer.groups.set([observer_group])
+        self.project.members.add(observer)
+        self.client.force_login(observer)
+        self.assertEqual(self.client.post(reverse('toggle-task-timer', args=[overdue_task.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('toggle-subtask', args=[sub_id])).status_code, 403)
+
+        # Task Detail renders Subtasks & Activity timeline
+        self.client.force_login(self.assigned_emp)
+        detail_resp = self.client.get(reverse('task-details', args=[overdue_task.id]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, '1/1 Subtasks - 100%')
+        self.assertContains(detail_resp, 'ACTIVITY &amp; AUDIT HISTORY')
+        self.assertContains(detail_resp, 'Verify database index')

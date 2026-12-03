@@ -1,5 +1,18 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
+
+
+def format_duration(seconds):
+    """Format an integer number of seconds as a compact human-readable duration."""
+    seconds = max(0, int(seconds or 0))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}h {minutes}m"
+    if minutes > 0:
+        return f"{minutes}m"
+    return f"{secs}s"
 
 
 class Task(models.Model):
@@ -18,8 +31,35 @@ class Task(models.Model):
     description = models.TextField()
     due_date = models.DateField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
+    total_time_spent = models.PositiveIntegerField(default=0)
+    timer_started_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     update_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def is_overdue(self):
+        return bool(
+            self.due_date
+            and self.due_date < timezone.localdate()
+            and self.status != 'COMPLETED'
+        )
+
+    @property
+    def formatted_time_spent(self):
+        return format_duration(self.total_time_spent)
+
+    @property
+    def subtask_summary(self):
+        # Iterate self.subtasks.all() so prefetched subtasks are reused with 0 extra SQL queries.
+        items = list(self.subtasks.all())
+        total = len(items)
+        completed = sum(1 for item in items if item.is_completed)
+        pct = round((completed / total) * 100) if total else 0
+        return {
+            'total': total,
+            'completed': completed,
+            'progress_pct': pct,
+        }
 
     def __str__(self):
         return self.title
@@ -84,3 +124,60 @@ class Project(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SubTask(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='subtasks')
+    title = models.CharField(max_length=200)
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+    def __str__(self):
+        return f"{self.title} ({'Done' if self.is_completed else 'Open'})"
+
+
+class TaskActivityLog(models.Model):
+    ACTION_CREATED = 'CREATED'
+    ACTION_STATUS_CHANGED = 'STATUS_CHANGED'
+    ACTION_DEADLINE_UPDATED = 'DEADLINE_UPDATED'
+    ACTION_ASSIGNEES_CHANGED = 'ASSIGNEES_CHANGED'
+    ACTION_SUBTASK_ADDED = 'SUBTASK_ADDED'
+    ACTION_SUBTASK_COMPLETED = 'SUBTASK_COMPLETED'
+    ACTION_SUBTASK_REOPENED = 'SUBTASK_REOPENED'
+    ACTION_TIME_LOGGED = 'TIME_LOGGED'
+    ACTION_OVERDUE_ESCALATED = 'OVERDUE_ESCALATED'
+    ACTION_UPDATED = 'UPDATED'
+
+    ACTION_CHOICES = [
+        (ACTION_CREATED, 'Task Created'),
+        (ACTION_STATUS_CHANGED, 'Status Changed'),
+        (ACTION_DEADLINE_UPDATED, 'Deadline Updated'),
+        (ACTION_ASSIGNEES_CHANGED, 'Assignees Changed'),
+        (ACTION_SUBTASK_ADDED, 'Subtask Added'),
+        (ACTION_SUBTASK_COMPLETED, 'Subtask Completed'),
+        (ACTION_SUBTASK_REOPENED, 'Subtask Reopened'),
+        (ACTION_TIME_LOGGED, 'Time Logged'),
+        (ACTION_OVERDUE_ESCALATED, 'Overdue Escalation'),
+        (ACTION_UPDATED, 'Task Updated'),
+    ]
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='activity_logs')
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='task_activities',
+    )
+    action_type = models.CharField(max_length=32, choices=ACTION_CHOICES)
+    description = models.TextField()
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-timestamp', '-id']
+
+    def __str__(self):
+        return f"[{self.action_type}] {self.task.title}"

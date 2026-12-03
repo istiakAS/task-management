@@ -56,16 +56,48 @@
     <!-- Main Content -->
     <div class="lg:col-span-2">
       <div class="glass-card p-6 rounded-xl shadow-xl">
-        <!-- Status Tags -->
-        <div class="flex flex-wrap gap-3 mb-6">
-          {% if task.details %}
-            <span class="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 rounded-full text-xs font-semibold">
-              {{ task.details.get_priority_display|upper }} PRIORITY
+        <!-- Status Tags & Live Focus Timer -->
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div class="flex flex-wrap gap-3">
+            {% if task.details %}
+              <span class="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 rounded-full text-xs font-semibold">
+                {{ task.details.get_priority_display|upper }} PRIORITY
+              </span>
+            {% endif %}
+            <span class="px-3 py-1 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-full text-xs font-semibold">
+              {{ task.status }}
             </span>
-          {% endif %}
-          <span class="px-3 py-1 bg-sky-500/20 text-cyan-300 border border-sky-400/30 rounded-full text-xs font-semibold">
-            {{ task.status }}
-          </span>
+            {% if task.is_overdue %}
+              <span class="px-3 py-1 bg-rose-500/20 text-rose-300 border border-rose-400/40 rounded-full text-xs font-bold animate-pulse">
+                OVERDUE
+              </span>
+            {% endif %}
+          </div>
+
+          <div
+            data-task-timer="{{ task.id }}"
+            data-base-seconds="{{ task.total_time_spent }}"
+            data-started-at="{{ task.timer_started_at|date:'c'|default:'' }}"
+            data-formatted-time="{{ task.formatted_time_spent }}"
+            class="flex items-center gap-3 px-4 py-2 rounded-xl bg-slate-900/70 border border-white/10"
+          >
+            <div>
+              <div data-timer-clock class="font-mono text-sm font-bold text-cyan-300">00:00:00</div>
+              <div class="text-[11px] text-[#94A3B8]">
+                Logged: <span data-timer-badge class="font-semibold text-[#F8FAFC]">{{ task.formatted_time_spent }}</span>
+              </div>
+            </div>
+            {% if can_change_status %}
+              <button
+                type="button"
+                data-timer-toggle
+                data-toggle-url="{% url 'toggle-task-timer' task.id %}"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-sky-500/20 text-cyan-300 border-sky-400/30 hover:opacity-90 transition cursor-pointer"
+              >
+                Start Work
+              </button>
+            {% endif %}
+          </div>
         </div>
 
         <!-- Metadata -->
@@ -120,6 +152,66 @@
         {% endif %}
       </div>
 
+      <!-- Subtasks & Interactive Progress Checklist -->
+      <div data-subtask-container="{{ task.id }}" class="glass-card p-6 rounded-xl shadow-xl mt-8">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-lg font-bold text-[#F8FAFC]">SUBTASKS &amp; CHECKLIST</h2>
+          <span data-subtask-label class="px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/20 text-cyan-300 border border-sky-400/30">
+            {{ subtask_summary.completed }}/{{ subtask_summary.total }} Subtasks - {{ subtask_summary.progress_pct }}%
+          </span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-5">
+          <div
+            data-subtask-bar
+            style="width: {{ subtask_summary.progress_pct }}%"
+            class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-500"
+          ></div>
+        </div>
+
+        {% if can_change_status %}
+          <form
+            method="POST"
+            action="{% url 'add-subtask' task.id %}"
+            data-subtask-add-form="true"
+            class="flex items-center gap-2.5 mb-5"
+          >
+            {% csrf_token %}
+            <input
+              type="text"
+              name="title"
+              required
+              placeholder="Add a new subtask step..."
+              class="flex-1 px-4 py-2.5 rounded-lg bg-slate-900/80 border border-white/15 text-sm text-[#F8FAFC] placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
+            />
+            <button type="submit" class="btn-cosmic px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap">
+              + Add Subtask
+            </button>
+          </form>
+        {% endif %}
+
+        <div data-subtask-list="{{ task.id }}" class="space-y-2.5">
+          {% for sub in subtasks %}
+            <label class="flex items-center gap-3 p-3 rounded-lg bg-slate-900/60 border border-white/10 {% if can_change_status %}hover:border-cyan-400/40 cursor-pointer{% endif %} transition">
+              <input
+                type="checkbox"
+                data-subtask-checkbox="true"
+                data-task-id="{{ task.id }}"
+                data-toggle-url="{% url 'toggle-subtask' sub.id %}"
+                {% if sub.is_completed %}checked{% endif %}
+                {% if not can_change_status %}disabled{% endif %}
+                class="w-4 h-4 rounded border-white/20 bg-slate-950 text-cyan-400 focus:ring-cyan-400"
+              />
+              <span data-subtask-title="true" class="text-sm {% if sub.is_completed %}line-through text-[#94A3B8]{% else %}text-[#F8FAFC]{% endif %}">
+                {{ sub.title }}
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+        <p data-subtask-empty="{{ task.id }}" class="text-sm text-[#94A3B8] {% if subtasks %}hidden{% endif %}">
+          No subtasks added yet. Break this task down into trackable steps above.
+        </p>
+      </div>
+
       <!-- Task Comments -->
       <div class="glass-card p-6 rounded-xl shadow-xl mt-8">
         <h2 class="text-lg font-bold text-[#F8FAFC] mb-4">COMMENTS &amp; UPDATES</h2>
@@ -145,6 +237,32 @@
             </div>
           {% empty %}
             <p class="text-sm text-[#94A3B8]">No comments posted yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Activity & Audit History -->
+      <div class="glass-card p-6 rounded-xl shadow-xl mt-8">
+        <h2 class="text-lg font-bold text-[#F8FAFC] mb-5">ACTIVITY &amp; AUDIT HISTORY</h2>
+        <div class="relative pl-6 border-l border-white/15 space-y-5">
+          {% for log in activity_logs %}
+            <div class="relative">
+              <span class="absolute -left-[29px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-slate-900 {% if log.action_type == 'OVERDUE_ESCALATED' %}bg-rose-500{% elif log.action_type == 'SUBTASK_COMPLETED' or log.action_type == 'STATUS_CHANGED' %}bg-emerald-400{% elif log.action_type == 'TIME_LOGGED' %}bg-cyan-400{% else %}bg-indigo-400{% endif %}"></span>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800/90 border border-white/10 text-cyan-300">
+                  {{ log.get_action_type_display }}
+                </span>
+                <span class="text-xs text-[#94A3B8]" title="{{ log.timestamp }}">
+                  {{ log.timestamp|timesince }} ago
+                </span>
+              </div>
+              <p class="text-sm text-[#CBD5E1]">{{ log.description }}</p>
+              <p class="text-xs text-[#94A3B8] mt-0.5">
+                By {% if log.actor %}{{ log.actor.get_full_name|default:log.actor.username }}{% else %}System Escalation{% endif %}
+              </p>
+            </div>
+          {% empty %}
+            <p class="text-sm text-[#94A3B8]">No audit activity recorded for this task yet.</p>
           {% endfor %}
         </div>
       </div>
@@ -190,4 +308,6 @@
     </div>
   </div>
 </div>
+{% include "includes/_task_timer_js.html" %}
+{% include "includes/_subtask_js.html" %}
 {% endblock content %}

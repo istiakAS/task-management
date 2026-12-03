@@ -139,15 +139,37 @@
             : "text-slate-200 hover:bg-white/10");
 
         const left = document.createElement("span");
-        left.className = "flex items-center gap-2.5";
+        left.className = "flex items-center gap-2.5 min-w-0";
         const avatar = document.createElement("span");
         avatar.className =
-          "w-6 h-6 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[11px] font-semibold text-white";
+          "w-6 h-6 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 flex items-center justify-center text-[11px] font-semibold text-white flex-shrink-0";
         avatar.textContent = opt.text.slice(0, 1).toUpperCase();
         const name = document.createElement("span");
+        name.className = "truncate";
         name.textContent = opt.text;
         left.appendChild(avatar);
         left.appendChild(name);
+
+        if (opt.dataset.active !== undefined) {
+          const activeCount = parseInt(opt.dataset.active || "0", 10);
+          const overdueCount = parseInt(opt.dataset.overdue || "0", 10);
+          const overloaded = opt.dataset.overloaded === "true";
+          const loadBadge = document.createElement("span");
+          loadBadge.className =
+            "px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap border " +
+            (overloaded
+              ? "bg-rose-500/20 text-rose-300 border-rose-400/40"
+              : activeCount >= 4
+                ? "bg-amber-500/20 text-amber-300 border-amber-400/30"
+                : "bg-slate-800 text-slate-300 border-white/10");
+          loadBadge.textContent = overloaded
+            ? `${activeCount} active • Overloaded`
+            : overdueCount > 0
+              ? `${activeCount} active • ${overdueCount} overdue`
+              : `${activeCount} active`;
+          left.appendChild(loadBadge);
+        }
+
         item.appendChild(left);
 
         if (opt.selected) {

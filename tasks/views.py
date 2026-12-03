@@ -1,4 +1,7 @@
+import json
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.db import transaction
 from django.db.models import Count, Q
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -16,7 +19,8 @@ from tasks.forms import (
     TaskCommentForm,
     ProjectModelForm,
 )
-from tasks.models import Task, Project
+from tasks.models import Task, Project, SubTask, TaskActivityLog, format_duration
+from tasks.services import get_team_workload_summary, log_task_activity
 from users.roles import (
     is_admin,
     is_manager,
@@ -161,10 +165,11 @@ def _get_project_progress(project_queryset=None, task_filter_q=None):
 def _build_bento_context(request, task_queryset, project_queryset=None, task_filter_q=None, loaded_tasks=None):
     counts = _get_task_counts(task_queryset)
     active_filter = request.GET.get('type', 'all')
-    if loaded_tasks is not None and active_filter in ('', 'all'):
-        recent_activity = sorted(loaded_tasks, key=lambda item: item.update_at, reverse=True)[:6]
-    else:
-        recent_activity = task_queryset.select_related('project').order_by('-update_at')[:6]
+    recent_activity = list(
+        TaskActivityLog.objects.filter(task__in=task_queryset)
+        .select_related('task', 'task__project', 'actor')
+        .order_by('-timestamp', '-id')[:6]
+    )
     return {
         'counts': counts,
         'breakdown': _get_status_breakdown(counts),
@@ -221,7 +226,7 @@ class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
         return (
             _filter_tasks_by_type(self._base_queryset(), task_type)
             .select_related('details', 'project')
-            .prefetch_related('assigned_to')
+            .prefetch_related('assigned_to', 'subtasks')
             .order_by('due_date', '-update_at')
         )
 
@@ -238,6 +243,7 @@ class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
                 loaded_tasks=context.get('tasks'),
             )
         )
+        context['team_workload'] = get_team_workload_summary(today=context['today'])
         context['can_create_task'] = can_manage_tasks(user)
         context['can_create_project'] = can_manage_projects(user)
         context['can_delete_task'] = can_delete_tasks(user)
@@ -273,7 +279,7 @@ class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
         return (
             _filter_tasks_by_type(self._base_queryset(), task_type)
             .select_related('details', 'project')
-            .prefetch_related('assigned_to')
+            .prefetch_related('assigned_to', 'subtasks')
             .order_by('due_date', '-update_at')
         )
 
@@ -367,6 +373,14 @@ class CreateTask(ContextMixin, AuthenticatedRoleMixin, View):
             task_detail.task = task
             task_detail.save()
 
+            assignee_names = ", ".join(u.username for u in task.assigned_to.all()) or "Unassigned"
+            log_task_activity(
+                task,
+                request.user,
+                TaskActivityLog.ACTION_CREATED,
+                f"Created task '{task.title}' (Due: {task.due_date}, Assignees: {assignee_names}).",
+            )
+
             messages.success(request, "Task created successfully!")
             context = self.get_context_data()
             return render(request, self.template_name, context)
@@ -415,6 +429,12 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
+        old_due_date = self.object.due_date
+        old_status = self.object.status
+        old_title = self.object.title
+        old_project_id = self.object.project_id
+        old_assignee_ids = set(self.object.assigned_to.values_list('id', flat=True))
+
         task_form = TaskModelForm(request.POST, instance=self.object, user=request.user)
         task_detail_form = TaskDetailModelForm(
             request.POST,
@@ -427,6 +447,42 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
             task_detail = task_detail_form.save(commit=False)
             task_detail.task = task
             task_detail.save()
+
+            new_assignees = list(task.assigned_to.all())
+            new_assignee_ids = {u.id for u in new_assignees}
+            logged_specific = False
+            if old_due_date != task.due_date:
+                log_task_activity(
+                    task,
+                    request.user,
+                    TaskActivityLog.ACTION_DEADLINE_UPDATED,
+                    f"Deadline updated from {old_due_date} to {task.due_date}.",
+                )
+                logged_specific = True
+            if old_status != task.status:
+                log_task_activity(
+                    task,
+                    request.user,
+                    TaskActivityLog.ACTION_STATUS_CHANGED,
+                    f"Status changed from {old_status} to {task.status}.",
+                )
+                logged_specific = True
+            if old_assignee_ids != new_assignee_ids:
+                assignee_names = ", ".join(u.username for u in new_assignees) or "Unassigned"
+                log_task_activity(
+                    task,
+                    request.user,
+                    TaskActivityLog.ACTION_ASSIGNEES_CHANGED,
+                    f"Assignees updated to: {assignee_names}.",
+                )
+                logged_specific = True
+            if not logged_specific and (old_title != task.title or old_project_id != task.project_id or task_form.has_changed() or task_detail_form.has_changed()):
+                log_task_activity(
+                    task,
+                    request.user,
+                    TaskActivityLog.ACTION_UPDATED,
+                    f"Updated details for '{task.title}'.",
+                )
 
             messages.success(request, "Task updated successfully!")
             return redirect('update-task', self.object.id)
@@ -650,7 +706,7 @@ class TaskDetail(AuthenticatedRoleMixin, DetailView):
             super()
             .get_queryset()
             .select_related('project', 'details')
-            .prefetch_related('assigned_to__groups')
+            .prefetch_related('assigned_to__groups', 'subtasks')
         )
 
     def get_object(self, queryset=None):
@@ -685,6 +741,9 @@ class TaskDetail(AuthenticatedRoleMixin, DetailView):
         context['can_comment'] = can_mutate
         context['comment_form'] = kwargs.get('comment_form', TaskCommentForm())
         context['comments'] = self.object.comments.select_related('author').all()
+        context['subtasks'] = list(self.object.subtasks.all())
+        context['subtask_summary'] = self.object.subtask_summary
+        context['activity_logs'] = self.object.activity_logs.select_related('actor')[:25]
         context['can_edit_task'] = can_manage_tasks(user) and is_accessible
         context['can_delete_task'] = can_delete_tasks(user) and is_accessible
         context['is_read_only_observer'] = is_observer(user) and not can_mutate
@@ -703,9 +762,17 @@ class TaskDetail(AuthenticatedRoleMixin, DetailView):
         if 'task_status' in request.POST:
             selected_status = request.POST.get('task_status')
             valid_statuses = {choice[0] for choice in Task.STATUS_CHOICES}
+            old_status = self.object.status
             if selected_status in valid_statuses:
                 self.object.status = selected_status
-                self.object.save()
+                self.object.save(update_fields=['status', 'update_at'])
+                if old_status != selected_status:
+                    log_task_activity(
+                        self.object,
+                        request.user,
+                        TaskActivityLog.ACTION_STATUS_CHANGED,
+                        f"Status changed from {old_status} to {selected_status}.",
+                    )
                 messages.success(request, "Task status updated successfully!")
             return redirect('task-details', self.object.id)
 
@@ -743,3 +810,132 @@ def dashboard(request):
         {'denied_reason': 'No active dashboard role is assigned to your account.'},
         status=403,
     )
+
+
+def _user_can_mutate_task(user, task):
+    if not user or not user.is_authenticated:
+        return False
+    if is_observer(user) and not can_manage_tasks(user):
+        return False
+    if can_manage_tasks(user):
+        return _get_accessible_tasks(user).filter(pk=task.pk).exists()
+    return task.assigned_to.filter(pk=user.pk).exists()
+
+
+@login_required
+def toggle_task_timer(request, task_id):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+
+    with transaction.atomic():
+        task = get_object_or_404(Task.objects.select_for_update(), pk=task_id)
+        if not _user_can_mutate_task(request.user, task):
+            return JsonResponse({'error': 'You do not have permission to log time on this task.'}, status=403)
+
+        now = timezone.now()
+        if task.timer_started_at is None:
+            task.timer_started_at = now
+            task.save(update_fields=['timer_started_at', 'update_at'])
+            return JsonResponse({
+                'status': 'running',
+                'is_running': True,
+                'task_id': task.id,
+                'total_time_spent': task.total_time_spent,
+                'timer_started_at': task.timer_started_at.isoformat(),
+                'formatted_time': format_duration(task.total_time_spent),
+            })
+
+        elapsed = max(0, int((now - task.timer_started_at).total_seconds()))
+        task.total_time_spent += elapsed
+        task.timer_started_at = None
+        task.save(update_fields=['total_time_spent', 'timer_started_at', 'update_at'])
+
+        if elapsed > 0:
+            log_task_activity(
+                task,
+                request.user,
+                TaskActivityLog.ACTION_TIME_LOGGED,
+                f"Logged {format_duration(elapsed)} of focus time (Total: {format_duration(task.total_time_spent)}).",
+            )
+
+        return JsonResponse({
+            'status': 'paused',
+            'is_running': False,
+            'task_id': task.id,
+            'elapsed_seconds': elapsed,
+            'total_time_spent': task.total_time_spent,
+            'timer_started_at': None,
+            'formatted_time': format_duration(task.total_time_spent),
+        })
+
+
+@login_required
+def add_subtask(request, task_id):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+
+    task = get_object_or_404(Task, pk=task_id)
+    if not _user_can_mutate_task(request.user, task):
+        return JsonResponse({'error': 'You do not have permission to add subtasks to this task.'}, status=403)
+
+    title = request.POST.get('title', '').strip()
+    if not title and request.body:
+        try:
+            payload = json.loads(request.body.decode('utf-8'))
+            title = (payload.get('title') or '').strip()
+        except (ValueError, UnicodeDecodeError):
+            title = ''
+
+    if not title:
+        return JsonResponse({'error': 'Subtask title is required.'}, status=400)
+
+    subtask = SubTask.objects.create(task=task, title=title[:200])
+    log_task_activity(
+        task,
+        request.user,
+        TaskActivityLog.ACTION_SUBTASK_ADDED,
+        f"Added subtask '{subtask.title}'.",
+    )
+    summary = task.subtask_summary
+    return JsonResponse({
+        'id': subtask.id,
+        'task_id': task.id,
+        'title': subtask.title,
+        'is_completed': subtask.is_completed,
+        'toggle_url': reverse_lazy('toggle-subtask', kwargs={'subtask_id': subtask.id}),
+        **summary,
+    }, status=201)
+
+
+@login_required
+def toggle_subtask(request, subtask_id):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+
+    subtask = get_object_or_404(SubTask.objects.select_related('task'), pk=subtask_id)
+    task = subtask.task
+    if not _user_can_mutate_task(request.user, task):
+        return JsonResponse({'error': 'You do not have permission to update this subtask.'}, status=403)
+
+    subtask.is_completed = not subtask.is_completed
+    subtask.save(update_fields=['is_completed'])
+
+    action_type = (
+        TaskActivityLog.ACTION_SUBTASK_COMPLETED
+        if subtask.is_completed
+        else TaskActivityLog.ACTION_SUBTASK_REOPENED
+    )
+    log_task_activity(
+        task,
+        request.user,
+        action_type,
+        f"{'Completed' if subtask.is_completed else 'Reopened'} subtask '{subtask.title}'.",
+    )
+    summary = task.subtask_summary
+    return JsonResponse({
+        'id': subtask.id,
+        'task_id': task.id,
+        'title': subtask.title,
+        'is_completed': subtask.is_completed,
+        **summary,
+    })

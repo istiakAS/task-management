@@ -2,7 +2,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from tasks.models import Task, TaskDetails, TaskComment, Project
-from users.roles import OBSERVER_GROUP_NAMES, is_admin, is_manager, is_team_lead
+from tasks.services import get_workload_annotated_users
+from users.roles import is_admin, is_manager, is_team_lead
 
 User = get_user_model()
 
@@ -74,24 +75,40 @@ class StyledFormMixin:
                 })
 
 
+class WorkloadSelectMultiple(forms.SelectMultiple):
+    """Multi-select widget that attaches active/overdue task counts as data-* attributes."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex=subindex, attrs=attrs)
+        user_obj = getattr(value, 'instance', None)
+        if user_obj is not None:
+            active_count = (getattr(user_obj, 'pending_count', 0) or 0) + (
+                getattr(user_obj, 'in_progress_count', 0) or 0
+            )
+            overdue_count = getattr(user_obj, 'overdue_count', 0) or 0
+            is_overloaded = active_count > 5 or overdue_count >= 2
+            option['attrs'].update({
+                'data-active': str(active_count),
+                'data-overdue': str(overdue_count),
+                'data-overloaded': 'true' if is_overloaded else 'false',
+            })
+        return option
+
+
 class TaskModelForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Task
         fields = ['project', 'title', 'description', 'due_date', 'assigned_to']
         widgets = {
             'due_date': forms.SelectDateWidget,
-            'assigned_to': forms.SelectMultiple(attrs={'data-multiselect': 'assigned_to'}),
+            'assigned_to': WorkloadSelectMultiple(attrs={'data-multiselect': 'assigned_to'}),
         }
 
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
 
-        self.fields['assigned_to'].queryset = (
-            User.objects.filter(is_active=True)
-            .exclude(groups__name__in=OBSERVER_GROUP_NAMES)
-            .distinct()
-        )
+        self.fields['assigned_to'].queryset = get_workload_annotated_users()
 
         if user and not is_admin(user):
             if is_manager(user):

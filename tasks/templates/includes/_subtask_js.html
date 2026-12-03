@@ -1,0 +1,133 @@
+<script>
+  (function () {
+    function getCookie(name) {
+      const cookies = document.cookie ? document.cookie.split(";") : [];
+      for (let i = 0; i < cookies.length; i += 1) {
+        const cookie = cookies[i].trim();
+        if (cookie.startsWith(name + "=")) {
+          return decodeURIComponent(cookie.substring(name.length + 1));
+        }
+      }
+      return "";
+    }
+
+    function updateTaskSubtaskProgress(taskId, data) {
+      const containers = document.querySelectorAll(`[data-subtask-container="${taskId}"]`);
+      containers.forEach((container) => {
+        const label = container.querySelector("[data-subtask-label]");
+        const bar = container.querySelector("[data-subtask-bar]");
+        const pill = document.querySelector(`[data-subtask-pill="${taskId}"]`);
+        const summaryText = `${data.completed}/${data.total} Subtasks - ${data.progress_pct}%`;
+        if (label) label.textContent = summaryText;
+        if (bar) bar.style.width = `${data.progress_pct}%`;
+        if (pill) pill.textContent = `Subtasks: ${data.completed}/${data.total} (${data.progress_pct}%)`;
+      });
+    }
+
+    function bindSubtaskCheckbox(checkbox) {
+      if (checkbox.dataset.bound === "true") return;
+      checkbox.dataset.bound = "true";
+      checkbox.addEventListener("change", async function () {
+        const url = checkbox.dataset.toggleUrl;
+        const taskId = checkbox.dataset.taskId;
+        if (!url) return;
+        checkbox.disabled = true;
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: {
+              "X-CSRFToken": getCookie("csrftoken"),
+              "X-Requested-With": "XMLHttpRequest",
+            },
+          });
+          if (!resp.ok) {
+            checkbox.checked = !checkbox.checked;
+            return;
+          }
+          const data = await resp.json();
+          checkbox.checked = Boolean(data.is_completed);
+          const textEl = checkbox.closest("label")?.querySelector("[data-subtask-title]");
+          if (textEl) {
+            if (data.is_completed) {
+              textEl.classList.add("line-through", "text-[#94A3B8]");
+              textEl.classList.remove("text-[#F8FAFC]");
+            } else {
+              textEl.classList.remove("line-through", "text-[#94A3B8]");
+              textEl.classList.add("text-[#F8FAFC]");
+            }
+          }
+          updateTaskSubtaskProgress(taskId, data);
+        } finally {
+          checkbox.disabled = false;
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-subtask-checkbox]").forEach(bindSubtaskCheckbox);
+
+    document.querySelectorAll("[data-subtask-drawer-toggle]").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        const targetId = btn.dataset.subtaskDrawerToggle;
+        const drawer = document.querySelector(`[data-subtask-drawer="${targetId}"]`);
+        if (drawer) {
+          drawer.classList.toggle("hidden");
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-subtask-add-form]").forEach((form) => {
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const input = form.querySelector('input[name="title"]');
+        const title = input ? input.value.trim() : "";
+        if (!title) return;
+
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const resp = await fetch(form.action, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCookie("csrftoken"),
+              "X-Requested-With": "XMLHttpRequest",
+            },
+            body: JSON.stringify({ title }),
+          });
+          if (!resp.ok) return;
+          const data = await resp.json();
+
+          const taskId = String(data.task_id);
+          const list = document.querySelector(`[data-subtask-list="${taskId}"]`);
+          const emptyMsg = document.querySelector(`[data-subtask-empty="${taskId}"]`);
+          if (emptyMsg) emptyMsg.classList.add("hidden");
+
+          if (list) {
+            const label = document.createElement("label");
+            label.className =
+              "flex items-center gap-3 p-3 rounded-lg bg-slate-900/60 border border-white/10 hover:border-cyan-400/40 cursor-pointer transition";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "w-4 h-4 rounded border-white/20 bg-slate-950 text-cyan-400 focus:ring-cyan-400";
+            checkbox.dataset.subtaskCheckbox = "true";
+            checkbox.dataset.taskId = taskId;
+            checkbox.dataset.toggleUrl = data.toggle_url;
+            const span = document.createElement("span");
+            span.dataset.subtaskTitle = "true";
+            span.className = "text-sm text-[#F8FAFC]";
+            span.textContent = data.title;
+            label.appendChild(checkbox);
+            label.appendChild(span);
+            list.appendChild(label);
+            bindSubtaskCheckbox(checkbox);
+          }
+
+          if (input) input.value = "";
+          updateTaskSubtaskProgress(taskId, data);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    });
+  })();
+</script>

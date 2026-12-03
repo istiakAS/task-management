@@ -1,0 +1,97 @@
+<script>
+  (function () {
+    const timerBoxes = document.querySelectorAll("[data-task-timer]");
+    if (!timerBoxes.length) return;
+
+    function getCookie(name) {
+      const cookies = document.cookie ? document.cookie.split(";") : [];
+      for (let i = 0; i < cookies.length; i += 1) {
+        const cookie = cookies[i].trim();
+        if (cookie.startsWith(name + "=")) {
+          return decodeURIComponent(cookie.substring(name.length + 1));
+        }
+      }
+      return "";
+    }
+
+    function formatHMS(totalSeconds) {
+      const secs = Math.max(0, Math.floor(totalSeconds || 0));
+      const h = Math.floor(secs / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      const s = secs % 60;
+      return [h, m, s].map((v) => String(v).padStart(2, "0")).join(":");
+    }
+
+    function computeElapsedSeconds(box) {
+      const base = parseInt(box.dataset.baseSeconds || "0", 10);
+      const startedAt = box.dataset.startedAt;
+      if (!startedAt) return base;
+      const startedMs = Date.parse(startedAt);
+      if (Number.isNaN(startedMs)) return base;
+      const runningDelta = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+      return base + runningDelta;
+    }
+
+    function renderBox(box) {
+      const clockEl = box.querySelector("[data-timer-clock]");
+      const badgeEl = box.querySelector("[data-timer-badge]");
+      const btnEl = box.querySelector("[data-timer-toggle]");
+      const isRunning = Boolean(box.dataset.startedAt);
+      const elapsed = computeElapsedSeconds(box);
+
+      if (clockEl) {
+        clockEl.textContent = formatHMS(elapsed);
+      }
+      if (badgeEl && box.dataset.formattedTime) {
+        badgeEl.textContent = box.dataset.formattedTime;
+      }
+      if (btnEl) {
+        if (isRunning) {
+          btnEl.textContent = "Pause";
+          btnEl.classList.remove("bg-sky-500/20", "text-cyan-300", "border-sky-400/30");
+          btnEl.classList.add("bg-amber-500/20", "text-amber-300", "border-amber-400/40", "animate-pulse");
+        } else {
+          btnEl.textContent = "Start Work";
+          btnEl.classList.remove("bg-amber-500/20", "text-amber-300", "border-amber-400/40", "animate-pulse");
+          btnEl.classList.add("bg-sky-500/20", "text-cyan-300", "border-sky-400/30");
+        }
+      }
+    }
+
+    timerBoxes.forEach((box) => {
+      renderBox(box);
+      const btn = box.querySelector("[data-timer-toggle]");
+      if (!btn) return;
+      btn.addEventListener("click", async function () {
+        const url = btn.dataset.toggleUrl;
+        if (!url) return;
+        btn.disabled = true;
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: {
+              "X-CSRFToken": getCookie("csrftoken"),
+              "X-Requested-With": "XMLHttpRequest",
+            },
+          });
+          if (!response.ok) return;
+          const data = await response.json();
+          box.dataset.baseSeconds = String(data.total_time_spent || 0);
+          box.dataset.startedAt = data.timer_started_at || "";
+          box.dataset.formattedTime = data.formatted_time || "";
+          renderBox(box);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    setInterval(function () {
+      timerBoxes.forEach((box) => {
+        if (box.dataset.startedAt) {
+          renderBox(box);
+        }
+      });
+    }, 1000);
+  })();
+</script>
