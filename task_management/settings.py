@@ -105,13 +105,15 @@ WSGI_APPLICATION = 'task_management.wsgi.application'
 
 DATABASE_URL = config('DATABASE_URL', default='')
 if DATABASE_URL:
-    DATABASES = {
-        'default': dj_database_url.config(
-            default=DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=not DEBUG,
-        )
-    }
+    _db_config = dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=600,
+        ssl_require=not DEBUG,
+    )
+    _db_options = _db_config.get('OPTIONS')
+    if isinstance(_db_options, dict) and _db_options.get('channel_binding') == 'requiree':
+        _db_options['channel_binding'] = 'require'
+    DATABASES = {'default': _db_config}
 else:
     DATABASES = {
         'default': {
