@@ -1,8 +1,10 @@
+from functools import wraps
 from django.shortcuts import render, redirect, HttpResponse, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import  Group
 from django.contrib.auth import authenticate, login, logout
 from users.forms import CustomRegistrationForm, AssignRoleForm, CreateGroupForm, CustomPasswordChangeForm, CustomPasswordResetForm, CustomPasswordResetConfirmForm, EditProfileForm
+from users.roles import is_admin as role_is_admin
 from django.contrib import messages
 from users.forms import LoginForm
 from django.contrib.auth.tokens import default_token_generator
@@ -60,7 +62,23 @@ class EditProfileView(LoginRequiredMixin, UpdateView):
     
 # Test for user
 def is_admin(user):
-    return user.is_superuser or user.groups.filter(name='Admin').exists()
+    return role_is_admin(user)
+
+
+def admin_required(view_func):
+    """Require login and Admin role; return 403 Forbidden page for non-Admin users."""
+    @wraps(view_func)
+    @login_required
+    def _wrapped(request, *args, **kwargs):
+        if not is_admin(request.user):
+            return render(
+                request,
+                'no_permission.html',
+                {'denied_reason': 'Only Administrators can manage users, roles, and groups.'},
+                status=403,
+            )
+        return view_func(request, *args, **kwargs)
+    return _wrapped
 
 
 def sign_up(request):
@@ -143,7 +161,7 @@ def activate_user(request, user_id, token):
     except User.DoesNotExist:
         return HttpResponse("User not valid")
 
-@user_passes_test(is_admin, login_url='no_permissions')
+@admin_required
 def admin_dashboard(request):
     users = User.objects.prefetch_related(
         Prefetch('groups', queryset=Group.objects.all(), to_attr='all_groups')
@@ -169,7 +187,12 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     def handle_no_permission(self):
         if not self.request.user.is_authenticated:
             return super().handle_no_permission()
-        return redirect('no_permissions')
+        return render(
+            self.request,
+            'no_permission.html',
+            {'denied_reason': 'Only Administrators can access the Admin Dashboard.'},
+            status=403,
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -202,8 +225,7 @@ class AdminDashboardView(LoginRequiredMixin, UserPassesTestMixin, ListView):
 
         return users
 
-@login_required
-@user_passes_test(is_admin, login_url='no_permissions')
+@admin_required
 def assign_role(request, user_id):
     user = get_object_or_404(User, id=user_id)
     form = AssignRoleForm()
@@ -218,8 +240,7 @@ def assign_role(request, user_id):
             return redirect('admin-dashboard')
     return render(request, 'admin/assign_role.html', {'form': form, 'user': user})
 
-@login_required
-@user_passes_test(is_admin, login_url='no_permissions')
+@admin_required
 def create_group(request):
     form = CreateGroupForm()
     if request.method =='POST':
@@ -231,8 +252,7 @@ def create_group(request):
             return redirect('create-group')
     return render(request, 'admin/create_group.html', {'form': form})
 
-@login_required
-@user_passes_test(is_admin, login_url='no_permissions')
+@admin_required
 def group_list(request):
     groups = Group.objects.prefetch_related('permissions').all()
     return render(request, 'admin/group_list.html', {'groups': groups})

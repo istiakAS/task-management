@@ -118,6 +118,35 @@
           </div>
         {% endif %}
       </div>
+
+      <!-- Task Comments -->
+      <div class="glass-card p-6 rounded-xl shadow-xl mt-8">
+        <h2 class="text-lg font-bold text-[#F8FAFC] mb-4">COMMENTS &amp; UPDATES</h2>
+
+        {% if can_comment %}
+          <form method="POST" class="cosmic-form mb-6 pb-6 border-b border-white/10">
+            {% csrf_token %}
+            {{ comment_form }}
+            <button type="submit" class="btn-cosmic px-5 py-2 rounded-lg text-sm font-semibold mt-2">
+              Post Comment
+            </button>
+          </form>
+        {% endif %}
+
+        <div class="space-y-4">
+          {% for comment in comments %}
+            <div class="p-4 rounded-xl bg-slate-900/50 border border-white/10">
+              <div class="flex items-center justify-between text-xs text-[#94A3B8] mb-1.5">
+                <span class="font-semibold text-cyan-300">{{ comment.author.get_full_name|default:comment.author.username }}</span>
+                <span>{{ comment.created_at|timesince }} ago</span>
+              </div>
+              <p class="text-sm text-[#CBD5E1] whitespace-pre-line">{{ comment.content }}</p>
+            </div>
+          {% empty %}
+            <p class="text-sm text-[#94A3B8]">No comments posted yet.</p>
+          {% endfor %}
+        </div>
+      </div>
     </div>
 
     <!-- Sidebar -->

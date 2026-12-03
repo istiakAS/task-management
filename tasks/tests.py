@@ -98,9 +98,10 @@ class TaskSecurityAndSignalTests(TestCase):
     def test_unassigned_employee_cannot_access_task_detail(self):
         self.client.force_login(self.other_emp)
         response = self.client.get(reverse('task-details', args=[self.task.id]))
-        self.assertRedirects(response, reverse('no_permissions'))
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, '403 Forbidden', status_code=403)
 
-    def test_assigned_employee_can_update_status_but_cannot_edit_or_delete(self):
+    def test_assigned_employee_can_update_status_and_comment_but_cannot_edit_or_delete(self):
         self.client.force_login(self.assigned_emp)
         resp = self.client.post(
             reverse('task-details', args=[self.task.id]),
@@ -110,14 +111,21 @@ class TaskSecurityAndSignalTests(TestCase):
         self.task.refresh_from_db()
         self.assertEqual(self.task.status, 'IN_PROGRESS')
 
-        self.assertRedirects(
-            self.client.get(reverse('update-task', args=[self.task.id])),
-            reverse('no_permissions'),
+        comment_resp = self.client.post(
+            reverse('task-details', args=[self.task.id]),
+            {'content': 'Working on endpoint serialization now.'},
         )
-        self.assertRedirects(
-            self.client.post(reverse('delete-task', args=[self.task.id])),
-            reverse('no_permissions'),
-        )
+        self.assertRedirects(comment_resp, reverse('task-details', args=[self.task.id]))
+        self.assertTrue(self.task.comments.filter(author=self.assigned_emp).exists())
+
+        self.assertEqual(self.client.get(reverse('update-task', args=[self.task.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('delete-task', args=[self.task.id])).status_code, 403)
+
+        # Dynamic UI filtering: Employee should not see Create Task, Create Project, Groups, or Delete buttons
+        emp_dash = self.client.get(reverse('user-dashboard'))
+        self.assertNotContains(emp_dash, 'Create Task')
+        self.assertNotContains(emp_dash, 'Create Project')
+        self.assertNotContains(emp_dash, '>Groups<')
 
     def test_manager_can_update_and_delete_task(self):
         self.client.force_login(self.manager)
@@ -201,8 +209,7 @@ class TaskSecurityAndSignalTests(TestCase):
         plain_user.groups.clear()
         self.client.force_login(plain_user)
         denied = self.client.get(reverse('view-task'))
-        self.assertEqual(denied.status_code, 302)
-        self.assertTrue(denied.url.startswith(reverse('no_permissions')))
+        self.assertEqual(denied.status_code, 403)
 
         plain_user.user_permissions.add(perm)
         allowed = self.client.get(reverse('view-task'))
@@ -214,7 +221,7 @@ class TaskSecurityAndSignalTests(TestCase):
 
         self.client.force_login(self.assigned_emp)
         self.assertEqual(self.client.get(reverse('project-list')).status_code, 200)
-        self.assertRedirects(self.client.get(reverse('create-project')), reverse('no_permissions'))
+        self.assertEqual(self.client.get(reverse('create-project')).status_code, 403)
 
         self.client.force_login(self.manager)
         create_resp = self.client.post(
@@ -314,10 +321,56 @@ class TaskSecurityAndSignalTests(TestCase):
         observer = User.objects.create_user(username='client1', password='Password123!', email='client@example.com')
         observer.groups.set([observer_group])
 
-        # Team Lead can view/update project and access manager-dashboard, but cannot delete project
+        other_project = Project.objects.create(
+            name='Secret Project',
+            description='Unassigned project',
+            start_date=date(2026, 2, 1),
+            manager=self.manager,
+        )
+        self.project.members.add(lead, observer)
+
+        # Team Lead can view assigned project & create/edit tasks in it, but cannot view unassigned project or create/delete projects
         self.client.force_login(lead)
         self.assertRedirects(self.client.get(reverse('root-dashboard')), reverse('manager-dashboard'))
         self.assertEqual(self.client.get(reverse('project-detail', args=[self.project.id])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('project-detail', args=[other_project.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('create-project')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('update-project', args=[self.project.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('delete-project', args=[self.project.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('delete-task', args=[self.task.id])).status_code, 403)
+
+        # Employee only sees projects they belong to and cannot access unassigned projects
+        self.client.force_login(self.other_emp)
+        self.assertEqual(self.client.get(reverse('project-detail', args=[self.project.id])).status_code, 403)
+
+        # Client / Observer has read-only access ONLY to assigned projects, cannot mutate status or post comments
+        self.client.force_login(observer)
+        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('observer-dashboard'))
+        obs_dash = self.client.get(reverse('observer-dashboard'))
+        self.assertEqual(obs_dash.status_code, 200)
+        self.assertContains(obs_dash, 'Read-Only View')
+        self.assertNotContains(obs_dash, 'Secret Project')
+        self.assertEqual(self.client.get(reverse('project-detail', args=[other_project.id])).status_code, 403)
+
+        task_detail = self.client.get(reverse('task-details', args=[self.task.id]))
+        self.assertEqual(task_detail.status_code, 200)
+        self.assertContains(task_detail, 'Read-Only Stakeholder View')
+        self.assertNotContains(task_detail, 'Post Comment')
+        self.assertEqual(
+            self.client.post(reverse('task-details', args=[self.task.id]), {'task_status': 'COMPLETED'}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse('task-details', args=[self.task.id]), {'content': 'Blocked comment'}).status_code,
+            403,
+        )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, 'PENDING')
+
+        # Manager cannot access Admin role/group management, but has full Project CRUD on managed projects
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(reverse('group_list')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('admin-dashboard')).status_code, 403)
 
         update_resp = self.client.post(
             reverse('update-project', args=[self.project.id]),
@@ -332,27 +385,7 @@ class TaskSecurityAndSignalTests(TestCase):
         self.assertRedirects(update_resp, reverse('project-list'))
         self.project.refresh_from_db()
         self.assertEqual(self.project.name, 'Alpha Project v2')
-        self.assertRedirects(self.client.get(reverse('delete-project', args=[self.project.id])), reverse('no_permissions'))
 
-        # Client / Observer has read-only dashboard and cannot mutate task status or edit/delete projects
-        self.client.force_login(observer)
-        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('observer-dashboard'))
-        obs_dash = self.client.get(reverse('observer-dashboard'))
-        self.assertEqual(obs_dash.status_code, 200)
-        self.assertContains(obs_dash, 'Read-Only View')
-
-        task_detail = self.client.get(reverse('task-details', args=[self.task.id]))
-        self.assertEqual(task_detail.status_code, 200)
-        self.assertContains(task_detail, 'Read-Only Stakeholder View')
-        self.assertRedirects(
-            self.client.post(reverse('task-details', args=[self.task.id]), {'task_status': 'COMPLETED'}),
-            reverse('no_permissions'),
-        )
-        self.task.refresh_from_db()
-        self.assertEqual(self.task.status, 'PENDING')
-
-        # Manager can delete project via confirmation + POST
-        self.client.force_login(self.manager)
         del_get = self.client.get(reverse('delete-project', args=[self.project.id]))
         self.assertEqual(del_get.status_code, 200)
         self.assertContains(del_get, 'Alpha Project v2')

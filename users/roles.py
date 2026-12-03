@@ -2,9 +2,17 @@ from django.contrib.auth.models import Group, Permission
 from django.db.utils import OperationalError, ProgrammingError
 
 
+ROLE_ADMIN = 'Admin'
+ROLE_MANAGER = 'Manager'
+ROLE_TEAM_LEAD = 'Team Lead'
+ROLE_EMPLOYEE = 'Employee'
+ROLE_OBSERVER = 'Client / Observer'
+
+OBSERVER_GROUP_NAMES = (ROLE_OBSERVER, 'Observer/Client', 'Observer', 'Client')
+
 ROLE_DEFINITIONS = [
     {
-        'name': 'Admin',
+        'name': ROLE_ADMIN,
         'badge': 'System Governance',
         'accent': 'from-sky-500 to-indigo-500',
         'summary': 'Full platform control over users, roles, permissions, and workspace operations.',
@@ -27,6 +35,8 @@ ROLE_DEFINITIONS = [
             ('tasks', 'change_taskdetails'),
             ('tasks', 'delete_taskdetails'),
             ('tasks', 'view_taskdetails'),
+            ('tasks', 'add_taskcomment'),
+            ('tasks', 'view_taskcomment'),
             ('auth', 'add_group'),
             ('auth', 'change_group'),
             ('auth', 'delete_group'),
@@ -34,15 +44,15 @@ ROLE_DEFINITIONS = [
         ],
     },
     {
-        'name': 'Manager',
+        'name': ROLE_MANAGER,
         'badge': 'Delivery & Strategy',
         'accent': 'from-cyan-500 to-blue-600',
-        'summary': 'Orchestrate projects, allocate workloads, and track deadlines across teams.',
+        'summary': 'Orchestrate projects, allocate workloads, and track deadlines across managed teams.',
         'capabilities': [
-            'Create, edit, and oversee projects and milestones',
-            'Assign tasks, set priorities, and manage due dates',
-            'Track overdue risks and cross-team completion velocity',
-            'Generate delivery insights across active workloads',
+            'Create, edit, and delete managed projects and milestones',
+            'Create and assign tasks to Team Leads and Employees',
+            'Track overdue risks and progress across managed projects',
+            'Review team deliverables without modifying global user roles',
         ],
         'permissions': [
             ('tasks', 'add_project'),
@@ -57,22 +67,22 @@ ROLE_DEFINITIONS = [
             ('tasks', 'change_taskdetails'),
             ('tasks', 'delete_taskdetails'),
             ('tasks', 'view_taskdetails'),
+            ('tasks', 'add_taskcomment'),
+            ('tasks', 'view_taskcomment'),
         ],
     },
     {
-        'name': 'Team Lead',
+        'name': ROLE_TEAM_LEAD,
         'badge': 'Sprint Execution',
         'accent': 'from-violet-500 to-purple-600',
-        'summary': 'Coordinate sprints, review deliverables, and unblock engineering bottlenecks.',
+        'summary': 'Coordinate sprints within assigned projects, review submissions, and unblock teams.',
         'capabilities': [
-            'Plan sprints and balance daily team task loads',
-            'Review task deliverables, notes, and uploaded assets',
-            'Track overdue blockers and re-prioritize bottlenecks',
-            'Update project milestones and task assignments',
+            'View assigned projects and balance daily sprint loads',
+            'Create, edit, and assign tasks within assigned projects',
+            'Review task submissions, comments, and uploaded assets',
+            'Track bottlenecks without deleting projects or managing roles',
         ],
         'permissions': [
-            ('tasks', 'add_project'),
-            ('tasks', 'change_project'),
             ('tasks', 'view_project'),
             ('tasks', 'add_task'),
             ('tasks', 'change_task'),
@@ -80,43 +90,114 @@ ROLE_DEFINITIONS = [
             ('tasks', 'add_taskdetails'),
             ('tasks', 'change_taskdetails'),
             ('tasks', 'view_taskdetails'),
+            ('tasks', 'add_taskcomment'),
+            ('tasks', 'view_taskcomment'),
         ],
     },
     {
-        'name': 'Employee',
+        'name': ROLE_EMPLOYEE,
         'badge': 'Core Contributor',
         'accent': 'from-emerald-500 to-teal-500',
-        'summary': 'Stay focused on assigned deliverables with clear daily priorities and status updates.',
+        'summary': 'Stay focused on assigned deliverables with status updates and task comments.',
         'capabilities': [
-            'View and manage personally assigned tasks',
-            'Update task progress across Pending, In Progress, and Done',
-            'Access project briefs, notes, and attached assets',
-            'Track daily due dates and personal completion metrics',
+            'View only assigned projects and personally assigned tasks',
+            'Update task status across Pending, In Progress, and Completed',
+            'Add progress comments and inspect shared task assets',
+            'Isolated from other employees’ private tasks and admin tools',
         ],
         'permissions': [
             ('tasks', 'view_project'),
             ('tasks', 'view_task'),
             ('tasks', 'view_taskdetails'),
+            ('tasks', 'add_taskcomment'),
+            ('tasks', 'view_taskcomment'),
         ],
     },
     {
-        'name': 'Client / Observer',
+        'name': ROLE_OBSERVER,
         'badge': 'Stakeholder View',
         'accent': 'from-amber-500 to-pink-500',
-        'summary': 'Read-only visibility into project milestones, delivery progress, and task outcomes.',
+        'summary': 'Read-only visibility into assigned project milestones and overall delivery progress.',
         'capabilities': [
-            'Read-only milestone and project progress tracking',
-            'Monitor task status breakdowns without altering data',
+            'Read-only access to assigned project milestones & progress',
+            'Monitor task status breakdowns without altering any data',
             'Review task descriptions, notes, and shared assets',
-            'Stay aligned on target due dates and sprint health',
+            'Zero create, edit, delete, or status-mutation privileges',
         ],
         'permissions': [
             ('tasks', 'view_project'),
             ('tasks', 'view_task'),
             ('tasks', 'view_taskdetails'),
+            ('tasks', 'view_taskcomment'),
         ],
     },
 ]
+
+
+def _user_groups(user):
+    if not user or not user.is_authenticated:
+        return set()
+    return set(user.groups.values_list('name', flat=True))
+
+
+def has_role(user, role_name):
+    if not user or not user.is_authenticated:
+        return False
+    if role_name == ROLE_ADMIN and user.is_superuser:
+        return True
+    if role_name in OBSERVER_GROUP_NAMES:
+        return bool(_user_groups(user) & set(OBSERVER_GROUP_NAMES))
+    return role_name in _user_groups(user)
+
+
+def is_admin(user):
+    return has_role(user, ROLE_ADMIN)
+
+
+def is_manager(user):
+    return has_role(user, ROLE_MANAGER)
+
+
+def is_team_lead(user):
+    return has_role(user, ROLE_TEAM_LEAD)
+
+
+def is_employee(user):
+    return has_role(user, ROLE_EMPLOYEE)
+
+
+def is_observer(user):
+    return has_role(user, ROLE_OBSERVER)
+
+
+def can_manage_roles(user):
+    return is_admin(user)
+
+
+def can_manage_projects(user):
+    return is_admin(user) or is_manager(user)
+
+
+def can_delete_projects(user):
+    return is_admin(user) or is_manager(user)
+
+
+def can_manage_tasks(user):
+    return is_admin(user) or is_manager(user) or is_team_lead(user)
+
+
+def can_delete_tasks(user):
+    return is_admin(user) or is_manager(user)
+
+
+def get_primary_role(user):
+    if not user or not user.is_authenticated:
+        return 'Guest'
+    for role_name in (ROLE_ADMIN, ROLE_MANAGER, ROLE_TEAM_LEAD, ROLE_EMPLOYEE, ROLE_OBSERVER):
+        if has_role(user, role_name):
+            return role_name
+    groups = sorted(_user_groups(user))
+    return groups[0] if groups else 'No Role'
 
 
 def sync_roles_and_permissions(sender=None, **kwargs):

@@ -1,61 +1,95 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import HttpResponse
-from tasks.forms import TaskForm, TaskModelForm, TaskDetailModelForm, ProjectModelForm
-from .models import Task, Project
 from django.db.models import Count, Q
 from django.contrib import messages
-from django.contrib.auth.decorators import user_passes_test, login_required, permission_required
-from users.views import is_admin
+from django.contrib.auth.decorators import login_required, permission_required
 from django.views import View
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.views.generic.base import ContextMixin
-from django.views.generic import ListView, DetailView, UpdateView, TemplateView, DeleteView, CreateView
+from django.views.generic import ListView, DetailView, UpdateView, DeleteView, CreateView
 from django.urls import reverse_lazy
 
-
-# Role helpers
-
-def is_manager(user):
-    return user.is_superuser or user.groups.filter(name='Manager').exists()
-
-
-def is_team_lead(user):
-    return user.groups.filter(name='Team Lead').exists()
-
-
-def is_employee(user):
-    return user.groups.filter(name='Employee').exists()
-
-
-def is_observer(user):
-    return user.groups.filter(name='Client / Observer').exists()
-
-
-def can_manage_operations(user):
-    return is_admin(user) or is_manager(user) or is_team_lead(user)
-
-
-def can_delete_operations(user):
-    return is_admin(user) or is_manager(user)
+from tasks.forms import (
+    TaskModelForm,
+    TaskDetailModelForm,
+    TaskCommentForm,
+    ProjectModelForm,
+)
+from tasks.models import Task, Project
+from users.roles import (
+    is_admin,
+    is_manager,
+    is_team_lead,
+    is_employee,
+    is_observer,
+    can_manage_projects,
+    can_delete_projects,
+    can_manage_tasks,
+    can_delete_tasks,
+)
 
 
 def can_view_workspace(user):
     return (
-        can_manage_operations(user)
+        can_manage_tasks(user)
         or is_employee(user)
         or is_observer(user)
     )
 
 
+def _get_accessible_projects(user):
+    if not user or not user.is_authenticated:
+        return Project.objects.none()
+    if is_admin(user):
+        return Project.objects.all()
+    if is_manager(user):
+        return Project.objects.filter(
+            Q(manager=user) | Q(members=user) | Q(manager__isnull=True)
+        ).distinct()
+    if is_team_lead(user) or is_employee(user):
+        return Project.objects.filter(
+            Q(members=user) | Q(task__assigned_to=user)
+        ).distinct()
+    if is_observer(user):
+        return Project.objects.filter(members=user).distinct()
+    if user.has_perm('tasks.view_project'):
+        return Project.objects.all()
+    return Project.objects.none()
+
+
+def _get_accessible_tasks(user):
+    if not user or not user.is_authenticated:
+        return Task.objects.none()
+    if is_admin(user):
+        return Task.objects.all()
+    if is_manager(user):
+        return Task.objects.filter(project__in=_get_accessible_projects(user)).distinct()
+    if is_team_lead(user):
+        return Task.objects.filter(
+            Q(project__in=_get_accessible_projects(user)) | Q(assigned_to=user)
+        ).distinct()
+    if is_employee(user):
+        return Task.objects.filter(assigned_to=user).distinct()
+    if is_observer(user):
+        return Task.objects.filter(project__members=user).distinct()
+    return Task.objects.none()
+
+
 class AuthenticatedRoleMixin(LoginRequiredMixin, UserPassesTestMixin):
-    """Require authentication and redirect unauthorized users to no_permissions."""
+    """Require authentication and return 403 Forbidden page for unauthorized users."""
+
+    permission_denied_message = "You do not have permission to access this resource."
 
     def handle_no_permission(self):
         if not self.request.user.is_authenticated:
             return super().handle_no_permission()
-        return redirect('no_permissions')
+        return render(
+            self.request,
+            'no_permission.html',
+            {'denied_reason': self.permission_denied_message},
+            status=403,
+        )
 
 
 def _get_task_counts(queryset):
@@ -136,16 +170,24 @@ def _build_bento_context(request, task_queryset, project_queryset=None, task_fil
     }
 
 
-@user_passes_test(is_manager, login_url='no_permissions')
+@login_required
 def manager_dashboard(request):
-    type = request.GET.get('type', 'all')
-    counts = _get_task_counts(Task.objects.all())
-    base_query = Task.objects.select_related('details', 'project').prefetch_related('assigned_to')
-    tasks = _filter_tasks_by_type(base_query, type)
-    context = {
-        "tasks": tasks,
-        "counts": counts,
-    }
+    if not can_manage_tasks(request.user):
+        return render(
+            request,
+            'no_permission.html',
+            {'denied_reason': 'Only Admins, Managers, and Team Leads can access the Operations Dashboard.'},
+            status=403,
+        )
+    task_type = request.GET.get('type', 'all')
+    base_query = (
+        _get_accessible_tasks(request.user)
+        .select_related('details', 'project')
+        .prefetch_related('assigned_to')
+    )
+    tasks = _filter_tasks_by_type(base_query, task_type)
+    context = {"tasks": tasks}
+    context.update(_build_bento_context(request, base_query, _get_accessible_projects(request.user)))
     return render(request, "dashboard/manager-dashboard.html", context)
 
 
@@ -153,13 +195,14 @@ class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
     model = Task
     template_name = "dashboard/manager-dashboard.html"
     context_object_name = "tasks"
+    permission_denied_message = "Only Admins, Managers, and Team Leads can access the Operations Dashboard."
 
     def test_func(self):
-        return can_manage_operations(self.request.user)
+        return can_manage_tasks(self.request.user)
 
     def _base_queryset(self):
         return (
-            Task.objects
+            _get_accessible_tasks(self.request.user)
             .select_related('details', 'project')
             .prefetch_related('assigned_to')
         )
@@ -170,27 +213,33 @@ class ManagerDashboardView(AuthenticatedRoleMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        user = self.request.user
         base_qs = self._base_queryset()
-        context.update(_build_bento_context(self.request, base_qs))
-        context['can_create_task'] = True
-        context['can_delete_task'] = can_delete_operations(self.request.user)
+        projects_qs = _get_accessible_projects(user)
+        context.update(_build_bento_context(self.request, base_qs, project_queryset=projects_qs))
+        context['can_create_task'] = can_manage_tasks(user)
+        context['can_create_project'] = can_manage_projects(user)
+        context['can_delete_task'] = can_delete_tasks(user)
         context['role_label'] = (
-            'Admin' if is_admin(self.request.user)
-            else 'Manager' if is_manager(self.request.user)
+            'Admin' if is_admin(user)
+            else 'Manager' if is_manager(user)
             else 'Team Lead'
         )
         return context
 
 
-@user_passes_test(is_employee)
+@login_required
 def employee_dashboard(request):
-    return render(request, "dashboard/user-dashboard.html")
+    if not is_employee(request.user):
+        return render(request, 'no_permission.html', status=403)
+    return redirect('user-dashboard')
 
 
 class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
     model = Task
     template_name = "dashboard/user-dashboard.html"
     context_object_name = "tasks"
+    permission_denied_message = "This workspace is restricted to Employees."
 
     def test_func(self):
         return is_employee(self.request.user)
@@ -211,7 +260,7 @@ class EmployeeDashboardView(AuthenticatedRoleMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         base_qs = self._base_queryset()
-        user_projects = Project.objects.filter(task__assigned_to=self.request.user).distinct()
+        user_projects = _get_accessible_projects(self.request.user)
         context.update(
             _build_bento_context(
                 self.request,
@@ -228,14 +277,15 @@ class ObserverDashboardView(AuthenticatedRoleMixin, ListView):
     model = Task
     template_name = "dashboard/observer-dashboard.html"
     context_object_name = "tasks"
+    permission_denied_message = "You do not have permission to access the Observer Milestone Dashboard."
 
     def test_func(self):
         user = self.request.user
-        return is_observer(user) or can_manage_operations(user)
+        return is_observer(user) or is_admin(user) or is_manager(user)
 
     def _base_queryset(self):
         return (
-            Task.objects
+            _get_accessible_tasks(self.request.user)
             .select_related('details', 'project')
             .prefetch_related('assigned_to')
         )
@@ -247,47 +297,33 @@ class ObserverDashboardView(AuthenticatedRoleMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         base_qs = self._base_queryset()
-        context.update(_build_bento_context(self.request, base_qs))
+        context.update(
+            _build_bento_context(
+                self.request,
+                base_qs,
+                project_queryset=_get_accessible_projects(self.request.user),
+            )
+        )
         return context
 
 
 @login_required
 @permission_required("tasks.add_task", login_url="no_permissions")
 def create_task(request):
-    task_form = TaskModelForm()
-    task_detail_form = TaskDetailModelForm()
-
-    if request.method == 'POST':
-        task_form = TaskModelForm(request.POST)
-        task_detail_form = TaskDetailModelForm(request.POST, request.FILES)
-
-        if task_form.is_valid() and task_detail_form.is_valid():
-            task = task_form.save()
-            task_detail = task_detail_form.save(commit=False)
-            task_detail.task = task
-            task_detail.save()
-
-            messages.success(request, "Task created successfully!")
-            return redirect('create-task')
-
-    context = {
-        "task_form": task_form,
-        "task_detail_form": task_detail_form,
-    }
-    return render(request, "task_form.html", context)
+    return redirect('create-task')
 
 
 class CreateTask(ContextMixin, AuthenticatedRoleMixin, View):
     """Create a new task and its associated details."""
     template_name = "task_form.html"
+    permission_denied_message = "Only Admins, Managers, and Team Leads can create tasks."
 
     def test_func(self):
-        user = self.request.user
-        return can_manage_operations(user) or user.has_perm('tasks.add_task')
+        return can_manage_tasks(self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['task_form'] = kwargs.get('task_form', TaskModelForm())
+        context['task_form'] = kwargs.get('task_form', TaskModelForm(user=self.request.user))
         context['task_detail_form'] = kwargs.get('task_detail_form', TaskDetailModelForm())
         return context
 
@@ -296,7 +332,7 @@ class CreateTask(ContextMixin, AuthenticatedRoleMixin, View):
         return render(request, self.template_name, context)
 
     def post(self, request, *args, **kwargs):
-        task_form = TaskModelForm(request.POST)
+        task_form = TaskModelForm(request.POST, user=request.user)
         task_detail_form = TaskDetailModelForm(request.POST, request.FILES)
 
         if task_form.is_valid() and task_detail_form.is_valid():
@@ -313,34 +349,10 @@ class CreateTask(ContextMixin, AuthenticatedRoleMixin, View):
         return render(request, self.template_name, context)
 
 
-update_decorators = [login_required, permission_required("tasks.change_task", login_url="no_permissions")]
-
-
-@method_decorator(update_decorators, name="dispatch")
+@login_required
+@permission_required("tasks.change_task", login_url="no_permissions")
 def update_task(request, id):
-    task = get_object_or_404(Task, id=id)
-    task_form = TaskModelForm(instance=task)
-    task_detail_form = TaskDetailModelForm(instance=getattr(task, 'details', None))
-
-    if request.method == 'POST':
-        task_form = TaskModelForm(request.POST, instance=task)
-        task_detail_form = TaskDetailModelForm(request.POST, request.FILES, instance=getattr(task, 'details', None))
-
-        if task_form.is_valid() and task_detail_form.is_valid():
-            task = task_form.save()
-            task_detail = task_detail_form.save(commit=False)
-            task_detail.task = task
-            task_detail.save()
-
-            messages.success(request, "Task updated successfully!")
-            return redirect('update-task', id=task.id)
-
-    context = {
-        "task_form": task_form,
-        "task_detail_form": task_detail_form,
-        "task": task,
-    }
-    return render(request, "task_form.html", context)
+    return redirect('update-task', id=id)
 
 
 class UpdateTask(AuthenticatedRoleMixin, UpdateView):
@@ -349,10 +361,19 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
     template_name = 'task_form.html'
     context_object_name = 'task'
     pk_url_kwarg = 'id'
+    permission_denied_message = "You do not have permission to edit this task."
 
     def test_func(self):
         user = self.request.user
-        return can_manage_operations(user) or user.has_perm('tasks.change_task')
+        if not can_manage_tasks(user):
+            return False
+        task = self.get_object()
+        return _get_accessible_tasks(user).filter(pk=task.pk).exists()
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -368,7 +389,7 @@ class UpdateTask(AuthenticatedRoleMixin, UpdateView):
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
-        task_form = TaskModelForm(request.POST, instance=self.object)
+        task_form = TaskModelForm(request.POST, instance=self.object, user=request.user)
         task_detail_form = TaskDetailModelForm(
             request.POST,
             request.FILES,
@@ -404,10 +425,14 @@ class DeleteTaskView(AuthenticatedRoleMixin, DeleteView):
     model = Task
     pk_url_kwarg = "id"
     success_url = reverse_lazy("manager-dashboard")
+    permission_denied_message = "Only Admins and Managers can delete tasks."
 
     def test_func(self):
         user = self.request.user
-        return can_delete_operations(user) or user.has_perm("tasks.delete_task")
+        if not can_delete_tasks(user):
+            return False
+        task = self.get_object()
+        return _get_accessible_tasks(user).filter(pk=task.pk).exists()
 
     def get_object(self, queryset=None):
         return get_object_or_404(Task, id=self.kwargs["id"])
@@ -418,43 +443,51 @@ class DeleteTaskView(AuthenticatedRoleMixin, DeleteView):
 
 
 @login_required
-@permission_required("tasks.view_task", login_url="no_permissions")
 def view_task(request):
-    projects = Project.objects.annotate(num_task=Count('task')).order_by('num_task')
-    return render(request, "show_task.html", {"projects": projects})
+    return redirect('view-task')
 
 
-view_project_decorators = [login_required, permission_required("tasks.view_project", login_url="no_permissions")]
-
-
-@method_decorator(view_project_decorators, name="dispatch")
-class ViewProject(ListView):
+class ViewProject(AuthenticatedRoleMixin, ListView):
     model = Project
     context_object_name = 'projects'
     template_name = 'show_task.html'
-
-    def get_queryset(self):
-        return Project.objects.annotate(num_task=Count('task')).order_by('num_task')
-
-
-class ProjectListView(AuthenticatedRoleMixin, ListView):
-    model = Project
-    context_object_name = 'projects'
-    template_name = 'project_list.html'
+    permission_denied_message = "You do not have permission to view projects."
 
     def test_func(self):
         user = self.request.user
         return can_view_workspace(user) or user.has_perm('tasks.view_project')
 
     def get_queryset(self):
-        return _get_project_progress()
+        user = self.request.user
+        projects = _get_accessible_projects(user)
+        if is_employee(user) and not (can_manage_tasks(user) or is_observer(user)):
+            return projects.annotate(num_task=Count('task', filter=Q(task__assigned_to=user), distinct=True)).order_by('num_task')
+        return projects.annotate(num_task=Count('task', distinct=True)).order_by('num_task')
+
+
+class ProjectListView(AuthenticatedRoleMixin, ListView):
+    model = Project
+    context_object_name = 'projects'
+    template_name = 'project_list.html'
+    permission_denied_message = "You do not have permission to view projects."
+
+    def test_func(self):
+        user = self.request.user
+        return can_view_workspace(user) or user.has_perm('tasks.view_project')
+
+    def get_queryset(self):
+        user = self.request.user
+        projects = _get_accessible_projects(user)
+        if is_employee(user) and not (can_manage_tasks(user) or is_observer(user)):
+            return _get_project_progress(projects, task_filter_q=Q(task__assigned_to=user))
+        return _get_project_progress(projects)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        context['can_create_project'] = can_manage_operations(user) or user.has_perm('tasks.add_project')
-        context['can_edit_project'] = can_manage_operations(user) or user.has_perm('tasks.change_project')
-        context['can_delete_project'] = can_delete_operations(user) or user.has_perm('tasks.delete_project')
+        context['can_create_project'] = can_manage_projects(user)
+        context['can_edit_project'] = can_manage_projects(user)
+        context['can_delete_project'] = can_delete_projects(user)
         return context
 
 
@@ -463,10 +496,14 @@ class ProjectDetailView(AuthenticatedRoleMixin, DetailView):
     context_object_name = 'project'
     template_name = 'project_detail.html'
     pk_url_kwarg = 'id'
+    permission_denied_message = "You do not have permission to view this project."
 
     def test_func(self):
         user = self.request.user
-        return can_view_workspace(user) or user.has_perm('tasks.view_project')
+        if not (can_view_workspace(user) or user.has_perm('tasks.view_project')):
+            return False
+        project = self.get_object()
+        return _get_accessible_projects(user).filter(pk=project.pk).exists()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -477,7 +514,7 @@ class ProjectDetailView(AuthenticatedRoleMixin, DetailView):
             .prefetch_related('assigned_to')
             .order_by('due_date')
         )
-        if is_employee(user) and not (can_manage_operations(user) or is_observer(user)):
+        if is_employee(user) and not (can_manage_tasks(user) or is_observer(user)):
             project_tasks = project_tasks.filter(assigned_to=user).distinct()
 
         counts = _get_task_counts(project_tasks)
@@ -486,9 +523,9 @@ class ProjectDetailView(AuthenticatedRoleMixin, DetailView):
         context['progress_pct'] = (
             round((counts['completed'] / counts['total']) * 100) if counts['total'] else 0
         )
-        context['can_edit_project'] = can_manage_operations(user) or user.has_perm('tasks.change_project')
-        context['can_delete_project'] = can_delete_operations(user) or user.has_perm('tasks.delete_project')
-        context['can_create_task'] = can_manage_operations(user) or user.has_perm('tasks.add_task')
+        context['can_edit_project'] = can_manage_projects(user)
+        context['can_delete_project'] = can_delete_projects(user)
+        context['can_create_task'] = can_manage_tasks(user)
         return context
 
 
@@ -497,12 +534,21 @@ class CreateProjectView(AuthenticatedRoleMixin, CreateView):
     form_class = ProjectModelForm
     template_name = 'project_form.html'
     success_url = reverse_lazy('project-list')
+    permission_denied_message = "Only Admins and Managers can create projects."
 
     def test_func(self):
-        user = self.request.user
-        return can_manage_operations(user) or user.has_perm('tasks.add_project')
+        return can_manage_projects(self.request.user)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def form_valid(self, form):
+        if not form.instance.manager and not is_admin(self.request.user):
+            form.instance.manager = self.request.user
+        elif not form.instance.manager:
+            form.instance.manager = self.request.user
         messages.success(self.request, "Project created successfully!")
         return super().form_valid(form)
 
@@ -514,10 +560,19 @@ class UpdateProjectView(AuthenticatedRoleMixin, UpdateView):
     context_object_name = 'project'
     pk_url_kwarg = 'id'
     success_url = reverse_lazy('project-list')
+    permission_denied_message = "Only Admins and Managers can edit projects."
 
     def test_func(self):
         user = self.request.user
-        return can_manage_operations(user) or user.has_perm('tasks.change_project')
+        if not can_manage_projects(user):
+            return False
+        project = self.get_object()
+        return _get_accessible_projects(user).filter(pk=project.pk).exists()
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def form_valid(self, form):
         messages.success(self.request, "Project updated successfully!")
@@ -530,10 +585,14 @@ class DeleteProjectView(AuthenticatedRoleMixin, DeleteView):
     context_object_name = 'project'
     pk_url_kwarg = 'id'
     success_url = reverse_lazy('project-list')
+    permission_denied_message = "Only Admins and Managers can delete projects."
 
     def test_func(self):
         user = self.request.user
-        return can_delete_operations(user) or user.has_perm('tasks.delete_project')
+        if not can_delete_projects(user):
+            return False
+        project = self.get_object()
+        return _get_accessible_projects(user).filter(pk=project.pk).exists()
 
     def get_object(self, queryset=None):
         return get_object_or_404(Project, id=self.kwargs["id"])
@@ -544,20 +603,8 @@ class DeleteProjectView(AuthenticatedRoleMixin, DeleteView):
 
 
 @login_required
-@permission_required("tasks.view_task", login_url="no_permissions")
 def task_details(request, task_id):
-    task = get_object_or_404(Task, id=task_id)
-    status_choices = Task.STATUS_CHOICES
-
-    if request.method == 'POST':
-        selected_status = request.POST.get('task_status')
-        valid_statuses = {choice[0] for choice in Task.STATUS_CHOICES}
-        if selected_status in valid_statuses:
-            task.status = selected_status
-            task.save()
-        return redirect('task-details', task.id)
-
-    return render(request, 'task_details.html', {"task": task, 'status_choices': status_choices})
+    return redirect('task-details', task_id=task_id)
 
 
 class TaskDetail(AuthenticatedRoleMixin, DetailView):
@@ -565,38 +612,65 @@ class TaskDetail(AuthenticatedRoleMixin, DetailView):
     template_name = 'task_details.html'
     context_object_name = 'task'
     pk_url_kwarg = 'task_id'
+    permission_denied_message = "You do not have permission to view this task."
 
-    def _can_change_status(self, user, task):
-        return can_manage_operations(user) or task.assigned_to.filter(pk=user.pk).exists()
+    def _can_mutate_status_or_comment(self, user, task):
+        if is_observer(user) and not can_manage_tasks(user):
+            return False
+        if can_manage_tasks(user):
+            return _get_accessible_tasks(user).filter(pk=task.pk).exists()
+        return task.assigned_to.filter(pk=user.pk).exists()
 
     def test_func(self):
         user = self.request.user
-        if can_manage_operations(user) or is_observer(user):
-            return True
         task = self.get_object()
-        return task.assigned_to.filter(pk=user.pk).exists()
+        return _get_accessible_tasks(user).filter(pk=task.pk).exists()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
+        can_mutate = self._can_mutate_status_or_comment(user, self.object)
         context['status_choices'] = Task.STATUS_CHOICES
-        context['can_change_status'] = self._can_change_status(user, self.object)
-        context['can_edit_task'] = can_manage_operations(user) or user.has_perm('tasks.change_task')
-        context['can_delete_task'] = can_delete_operations(user) or user.has_perm('tasks.delete_task')
-        context['is_read_only_observer'] = is_observer(user) and not context['can_change_status']
+        context['can_change_status'] = can_mutate
+        context['can_comment'] = can_mutate
+        context['comment_form'] = kwargs.get('comment_form', TaskCommentForm())
+        context['comments'] = self.object.comments.select_related('author').all()
+        context['can_edit_task'] = can_manage_tasks(user) and _get_accessible_tasks(user).filter(pk=self.object.pk).exists()
+        context['can_delete_task'] = can_delete_tasks(user) and _get_accessible_tasks(user).filter(pk=self.object.pk).exists()
+        context['is_read_only_observer'] = is_observer(user) and not can_mutate
         return context
 
     def post(self, request, *args, **kwargs):
-        task = self.get_object()
-        if not self._can_change_status(request.user, task):
-            return redirect('no_permissions')
-        selected_status = request.POST.get('task_status')
-        valid_statuses = {choice[0] for choice in Task.STATUS_CHOICES}
-        if selected_status in valid_statuses:
-            task.status = selected_status
-            task.save()
-            messages.success(request, "Task status updated successfully!")
-        return redirect('task-details', task.id)
+        self.object = self.get_object()
+        if not self._can_mutate_status_or_comment(request.user, self.object):
+            return render(
+                request,
+                'no_permission.html',
+                {'denied_reason': 'Observers have read-only access and cannot update tasks or post comments.'},
+                status=403,
+            )
+
+        if 'task_status' in request.POST:
+            selected_status = request.POST.get('task_status')
+            valid_statuses = {choice[0] for choice in Task.STATUS_CHOICES}
+            if selected_status in valid_statuses:
+                self.object.status = selected_status
+                self.object.save()
+                messages.success(request, "Task status updated successfully!")
+            return redirect('task-details', self.object.id)
+
+        if 'content' in request.POST:
+            comment_form = TaskCommentForm(request.POST)
+            if comment_form.is_valid():
+                comment = comment_form.save(commit=False)
+                comment.task = self.object
+                comment.author = request.user
+                comment.save()
+                messages.success(request, "Comment added successfully!")
+                return redirect('task-details', self.object.id)
+            return render(request, self.template_name, self.get_context_data(comment_form=comment_form))
+
+        return redirect('task-details', self.object.id)
 
 
 @login_required
@@ -613,4 +687,9 @@ def dashboard(request):
     elif is_observer(request.user):
         return redirect('observer-dashboard')
 
-    return redirect('no_permissions')
+    return render(
+        request,
+        'no_permission.html',
+        {'denied_reason': 'No active dashboard role is assigned to your account.'},
+        status=403,
+    )

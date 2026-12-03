@@ -1,7 +1,11 @@
-
-from dataclasses import field
 from django import forms
-from tasks.models import Task, TaskDetails, Project
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+from tasks.models import Task, TaskDetails, TaskComment, Project
+from users.roles import OBSERVER_GROUP_NAMES, is_admin, is_manager, is_team_lead
+
+User = get_user_model()
+
 
 class TaskForm(forms.Form):
     title = forms.CharField(max_length=250, label="Task Title")
@@ -11,7 +15,6 @@ class TaskForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         employees = kwargs.pop('employees', [])
-        print(employees)
         super().__init__(*args, **kwargs)
         self.fields['assigned_to'].choices = [(emp.id, emp.name) for emp in employees]
 
@@ -37,7 +40,7 @@ class StyledFormMixin:
                 field.widget.attrs.update({
                     "class": f"{self.default_classes} resize-none",
                     "placeholder": f"Enter {label_text}",
-                    "rows": 5
+                    "rows": 4
                 })
             elif isinstance(field.widget, forms.SelectDateWidget):
                 field.widget.attrs.update({
@@ -45,11 +48,15 @@ class StyledFormMixin:
                 })
             elif isinstance(field.widget, forms.CheckboxSelectMultiple):
                 field.widget.attrs.update({
-                    "class": "space-y-2 text-slate-200"  # added space between checkboxes
+                    "class": "space-y-2 text-slate-200"
                 })
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.update({
                     "class": self.default_classes
+                })
+            elif isinstance(field.widget, forms.SelectMultiple):
+                field.widget.attrs.update({
+                    "class": f"{self.default_classes} min-h-[120px]"
                 })
             elif isinstance(field.widget, forms.PasswordInput):
                 field.widget.attrs.update({
@@ -67,32 +74,35 @@ class StyledFormMixin:
                 })
 
 
-# Django model form 
 class TaskModelForm(StyledFormMixin, forms.ModelForm):
     class Meta:
-        model  = Task
-        fields = ['project', 'title', 'description', 'due_date', 'assigned_to'] #add assigned_to
+        model = Task
+        fields = ['project', 'title', 'description', 'due_date', 'assigned_to']
         widgets = {
             'due_date': forms.SelectDateWidget,
-            'assigned_to': forms.CheckboxSelectMultiple
+            'assigned_to': forms.CheckboxSelectMultiple,
         }
 
-        # widgets = {
-        #     'title': forms.TextInput(attrs={"class": "border-2 border-gray-300 w-full p-3 rounded-lg shadow-sm focus:outline-none focus:border-rose-400 focus:ring-rose-500", 
-        #     'placeholder': 'Enter task title'}),
+    def __init__(self, *args, **kwargs):
+        user = kwargs.pop('user', None)
+        super().__init__(*args, **kwargs)
 
-        #     'description': forms.Textarea(attrs={"class": "border-2 border-gray-300 w-full p-3 rounded-lg resize-none shadow-sm focus:outline-none focus:border-rose-400 focus:ring-rose-500",
-        #     'placeholder': 'Enter task description',
-        #     'rows': 5, #added define a consitent textarea height
-        #     }),
+        self.fields['assigned_to'].queryset = (
+            User.objects.filter(is_active=True)
+            .exclude(groups__name__in=OBSERVER_GROUP_NAMES)
+            .distinct()
+        )
 
-        #     'due_date': forms.SelectDateWidget(attrs={"class": "border-2 border-gray-300 p-2 rounded-lg shadow-sm focus:outline-none focus:border-rose-400 focus:ring-rose-500"}),
+        if user and not is_admin(user):
+            if is_manager(user):
+                self.fields['project'].queryset = Project.objects.filter(
+                    Q(manager=user) | Q(members=user) | Q(manager__isnull=True)
+                ).distinct()
+            elif is_team_lead(user):
+                self.fields['project'].queryset = Project.objects.filter(
+                    Q(members=user) | Q(task__assigned_to=user)
+                ).distinct()
 
-        #     'assigned_to': forms.CheckboxSelectMultiple(attrs={"class": "space-y-2" #added space between checkboxes
-        #     }),
-        # }
-
-    
 
 class TaskDetailModelForm(StyledFormMixin, forms.ModelForm):
     class Meta:
@@ -100,15 +110,34 @@ class TaskDetailModelForm(StyledFormMixin, forms.ModelForm):
         fields = ['priority', 'notes', 'asset']
 
 
+class TaskCommentForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = TaskComment
+        fields = ['content']
+        labels = {
+            'content': 'Add Comment',
+        }
+        widgets = {
+            'content': forms.Textarea(attrs={'rows': 3}),
+        }
+
+
 class ProjectModelForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Project
-        fields = ['name', 'description', 'start_date']
+        fields = ['name', 'description', 'start_date', 'manager', 'members']
         widgets = {
             'start_date': forms.SelectDateWidget,
+            'members': forms.CheckboxSelectMultiple,
         }
-    
-    
 
-        
-
+    def __init__(self, *args, **kwargs):
+        user = kwargs.pop('user', None)
+        super().__init__(*args, **kwargs)
+        if 'manager' in self.fields:
+            self.fields['manager'].queryset = User.objects.filter(
+                Q(is_superuser=True) | Q(groups__name__in=['Admin', 'Manager'])
+            ).distinct()
+            self.fields['manager'].required = False
+        if user and not is_admin(user):
+            self.fields.pop('manager', None)

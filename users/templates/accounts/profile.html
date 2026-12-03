@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static role_tags %}
 {% load custom_filters %}
 {% block title %}Profile{% endblock title %}
 {% block content %}
@@ -44,7 +44,7 @@
           />
           <div>
             <h2 class="text-2xl font-semibold text-[#F8FAFC]">{{ name|default:username }}</h2>
-            <p class="text-[#94A3B8]">{{ request.user.groups.first.name|default:"Member" }}</p>
+            <p class="text-cyan-300 text-sm font-medium">{{ request.user|primary_role }}</p>
           </div>
         </div>
 

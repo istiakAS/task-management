@@ -39,9 +39,17 @@ class ProfileSecurityTests(TestCase):
         self.assertEqual(self.client.get(reverse('admin-dashboard')).status_code, 200)
         self.assertRedirects(self.client.get(reverse('dashboard')), reverse('admin-dashboard'))
 
-    def test_non_admin_redirected_from_admin_dashboard(self):
+    def test_non_admin_blocked_from_admin_dashboard_and_group_routes(self):
         self.client.force_login(self.user)
-        self.assertRedirects(self.client.get(reverse('admin-dashboard')), reverse('no_permissions'))
+        for url in [
+            reverse('admin-dashboard'),
+            reverse('assign-role', args=[self.user.id]),
+            reverse('create-group'),
+            reverse('group_list'),
+        ]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 403)
+            self.assertContains(resp, '403 Forbidden', status_code=403)
 
     def test_profile_views_require_login(self):
         for name in ['profile', 'edit_profile']:

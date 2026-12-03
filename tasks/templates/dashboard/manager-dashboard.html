@@ -1,12 +1,17 @@
 {% extends "dashboard/dashboard.html" %}
+{% load role_tags %}
 {% block title %}{{ role_label|default:"Manager" }} Dashboard{% endblock title %}
 {% block dashboard_heading %}{{ role_label|default:"Manager" }} Command Center{% endblock dashboard_heading %}
 {% block dashboard_subheading %}Monitor team delivery, resolve overdue bottlenecks, and manage tasks across projects.{% endblock dashboard_subheading %}
 {% block quick_actions %}
-  <a href="{% url 'create-task' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">+ New Task</a>
-  <a href="{% url 'create-project' %}" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800/80 border border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 transition">+ New Project</a>
+  {% if request.user|can_manage_tasks_user %}
+    <a href="{% url 'create-task' %}" class="btn-cosmic px-4 py-2 rounded-lg text-sm font-semibold">+ New Task</a>
+  {% endif %}
+  {% if request.user|can_manage_projects_user %}
+    <a href="{% url 'create-project' %}" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800/80 border border-white/15 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 transition">+ New Project</a>
+  {% endif %}
   <a href="{% url 'project-list' %}" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-900/60 border border-white/10 text-[#CBD5E1] hover:text-cyan-300 transition">Projects</a>
-  {% if request.user.is_superuser or perms.auth.view_group %}
+  {% if request.user|can_manage_roles_user %}
     <a href="{% url 'admin-dashboard' %}" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-900/60 border border-white/10 text-[#CBD5E1] hover:text-purple-300 transition">Users &amp; Roles</a>
   {% endif %}
 {% endblock quick_actions %}
