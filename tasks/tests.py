@@ -413,3 +413,19 @@ class TaskSecurityAndSignalTests(TestCase):
             self.assertContains(resp, 'id="tasks-empty-state"')
             self.assertContains(resp, 'data-task-row')
             self.assertContains(resp, 'data-status="PENDING"')
+
+    def test_seed_demo_data_command_is_idempotent(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        out1 = StringIO()
+        call_command('seed_demo_data', stdout=out1)
+        self.assertEqual(Project.objects.count(), 6)
+        self.assertEqual(Task.objects.count(), 13)
+        self.assertEqual(TaskDetails.objects.count(), 13)
+
+        out2 = StringIO()
+        call_command('seed_demo_data', stdout=out2)
+        self.assertIn('0 project(s) created, 0 task(s) created', out2.getvalue())
+        self.assertEqual(Project.objects.count(), 6)
+        self.assertEqual(Task.objects.count(), 13)
