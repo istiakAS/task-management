@@ -1,6 +1,26 @@
 # TaskMaster — Role-Based SaaS Task & Project Management System
 
-TaskMaster is a full-stack, dark-mode SaaS Task and Project Management platform built with **Django 6**, **PostgreSQL**, and **Tailwind CSS**. Designed around strict Role-Based Access Control (RBAC), real-time sprint telemetry, and zero-N+1 ORM performance, it streamlines project orchestration for engineering and operations teams.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-0EA5E9?style=for-the-badge&logo=render&logoColor=white)](https://task-management-1-c5j9.onrender.com)
+[![Django](https://img.shields.io/badge/Django-6.0-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+
+TaskMaster is a full-stack, dark-mode SaaS Task and Project Management platform built with **Django 6**, **PostgreSQL (Neon)**, and **Tailwind CSS**. Designed around strict Role-Based Access Control (RBAC), real-time sprint telemetry, and zero-N+1 ORM performance, it streamlines project orchestration for engineering and operations teams.
+
+### Live Demo & Instant Role Access
+
+- **Live App:** https://task-management-1-c5j9.onrender.com
+- **Sign In / 1-Click Demo:** https://task-management-1-c5j9.onrender.com/users/sign_in/
+
+On `/users/sign_in/`, recruiters and visitors can test every workspace immediately using the **1-Click Demo Login** buttons without registering manually:
+
+| Button | Role | Workspace Preview |
+| --- | --- | --- |
+| **Demo Admin** | `Admin` | Organization metrics, role/group management, system-wide task queue, team workload |
+| **Demo Manager** | `Manager` | Project CRUD, task assignments with workload badges, overdue escalations, bottleneck alerts |
+| **Demo Employee** | `Employee` | Assigned task focus queue, live `HH:MM:SS` work timer, expandable subtask checklists |
+
+> **Note:** TaskMaster is hosted on **Render's free tier** backed by **Neon PostgreSQL**. The first request after 15 minutes of inactivity may take ~50 seconds while the server wakes up.
 
 ---
 
@@ -48,10 +68,10 @@ TaskMaster is a full-stack, dark-mode SaaS Task and Project Management platform 
 | Layer | Technologies |
 | --- | --- |
 | **Backend** | Python 3, Django 6.0, Django Auth & Groups RBAC |
-| **Database** | PostgreSQL (`psycopg2-binary`, `dj-database-url`) |
+| **Database** | PostgreSQL / Neon (`psycopg`, `psycopg2-binary`, `dj-database-url`) |
 | **Frontend** | HTML5, Tailwind CSS (`3.4`), Vanilla JavaScript (Fetch API / Live Timers) |
 | **Static & Serving** | WhiteNoise (`CompressedManifestStaticFilesStorage`), Gunicorn |
-| **Deployment** | Render (`build.sh`, environment-driven `settings.py`) |
+| **Deployment** | Render + Neon PostgreSQL (`build.sh`, environment-driven `settings.py`) |
 
 ---
 
@@ -148,8 +168,8 @@ python manage.py test tasks users -v 2
    - `ALLOWED_HOSTS=your-app.onrender.com`
    - `CSRF_TRUSTED_ORIGINS=https://your-app.onrender.com`
    - `FRONTEND_URL=https://your-app.onrender.com`
-   - `DATABASE_URL` — Render Internal/External PostgreSQL connection string
-   - `EMAIL_HOST`, `EMAIL_USE_TLS`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`
+   - `DATABASE_URL` — PostgreSQL connection string (Neon or Render Managed PostgreSQL)
+   - `EMAIL_HOST`, `EMAIL_USE_TLS`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` *(optional; defaults safely to Django's console email backend when omitted)*
 
 ---
 
